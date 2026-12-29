@@ -55,81 +55,177 @@ const swing = (small, amp) => { let a = 1, b = cos(amp / 2); for (let i = 0; i <
 /* ---------- charts ---------- */
 function nice(lo, hi, n = 4) {
   if (!(hi - lo > 1e-12)) hi = lo + 1;
-  const raw = (hi - lo) / n, e = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].find(k => k * e >= raw * .999) * e;
+  const raw = (hi - lo) / Math.max(1, n), e = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].find(k => k * e >= raw * .999) * e;
   return { lo: Math.floor(lo / step + 1e-9) * step, hi: Math.ceil(hi / step - 1e-9) * step, step };
 }
 const places = s => { let d = 0; while (d < 6 && abs(s * 10 ** d - Math.round(s * 10 ** d)) > 1e-6 * s * 10 ** d) d++; return d; };
+const fmtTick = (v, dp) => {
+  if (abs(v) < 1e-12) return '0';
+  const a = abs(v);
+  if (a >= 1e6) return num(v / 1e6, a >= 1e7 ? 0 : 1) + 'M';
+  if (a >= 1e5) return num(v / 1e3, 0) + 'k';
+  return num(v, dp);
+};
+const svgText = s => String(s || '').replace(/<sub>(.*?)<\/sub>/g, '<tspan dy="2.5" font-size="9.5">$1</tspan><tspan dy="-2.5"> </tspan>').replace(/<sup>(.*?)<\/sup>/g, '<tspan dy="-3" font-size="9.5">$1</tspan><tspan dy="3"> </tspan>');
+const plainU = s => String(s || '').replace(/<[^>]+>/g, '');
 let clipId = 0;
 class Chart {
   constructor(box, o, api) {
     Object.assign(this, o); this.box = box; this.svg = box.querySelector('svg'); this.outEl = box.querySelector('output'); this.keyEl = box.querySelector('.key'); this.cid = 'k' + clipId++;
-    const at = e => { const r = this.svg.getBoundingClientRect(); return (e.clientX - r.left - this.l) / (r.width - this.l - 12) * this.x1; };
+    this.t = 22; this.r = 14; this.b = 34; this.l = 42;
+    const at = e => { const r = this.svg.getBoundingClientRect(), w = Math.max(1, r.width - this.l - this.r); return this.x0 + clamp((e.clientX - r.left - this.l) / w, 0, 1) * (this.x1 - this.x0); };
     if (!this.fn) {
       this.svg.style.cursor = 'crosshair';
       this.svg.onpointermove = e => api.hover(at(e)); this.svg.onpointerleave = () => api.hover(null);
       this.svg.onpointerdown = e => api.pin(at(e));
     } else this.svg.style.cursor = 'default';
   }
-  X(x) { return this.l + (x - this.x0) / (this.x1 - this.x0) * (this.W - this.l - 12); }
-  Y(y) { return 10 + (this.hi - y) / (this.hi - this.lo) * (this.H - 34); }
+  X(x) { return this.l + (x - this.x0) / (this.x1 - this.x0) * (this.W - this.l - this.r); }
+  Y(y) { return this.t + (this.hi - y) / (this.hi - this.lo) * (this.H - this.t - this.b); }
   data(M, p) {
-    if (this.fn) { const d = this.fn(M, p); return { x0: d.xr ? d.xr[0] : d.x[0], x1: d.xr ? d.xr[1] : d.x.at(-1), xu: d.xu || '', x: d.x, s: d.s, yr: d.yr }; }
+    if (this.fn) { const d = this.fn(M, p); return { x0: d.xr ? d.xr[0] : d.x[0], x1: d.xr ? d.xr[1] : d.x.at(-1), xu: d.xu || '', xl: d.xl || '', x: d.x, s: d.s, yr: d.yr }; }
     const x = range(0, M.T, M.N), s = this.stack ? null : this.series ? this.series.map(k => ({ ...k, y: k.get(M, p) })) : [{ y: this.get(M, p), c: this.c }];
-    if (s) return { x0: 0, x1: M.T, xu: M.xu || 's', x, s };
+    if (s) return { x0: 0, x1: M.T, xu: M.xu || 's', xl: tl('Time', 'Tempo'), x, s };
     let acc = new Float64Array(M.N + 1); const st = [];
-    for (const r of this.stack) { const y = r.get(M, p), b = acc; acc = b.map((v, i) => v + y[i]); st.push({ y: acc, base: b, c: r.c, n: r.n }); }
-    return { x0: 0, x1: M.T, xu: M.xu || 's', x, s: st };
+    for (const r of this.stack) { const y = r.get(M, p), b = acc; acc = b.map((v, i) => v + y[i]); st.push({ y: acc, base: b, raw: y, c: r.c, n: r.n }); }
+    return { x0: 0, x1: M.T, xu: M.xu || 's', xl: tl('Time', 'Tempo'), x, s: st };
   }
   draw(M, p) {
     this.W = this.svg.clientWidth; this.H = this.svg.clientHeight; if (!this.W) return;
     const d = this.D = this.data(M, p); this.x0 = d.x0; this.x1 = d.x1;
-    let lo = this.free ? Infinity : 0, hi = this.free ? -Infinity : 0;
-    for (const s of d.s) for (const v of s.y) if (Number.isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    this.b = d.xu || d.xl ? 36 : 24;
+    let dlo = Infinity, dhi = -Infinity;
+    for (const s of d.s) for (const v of s.y) if (Number.isFinite(v)) { if (v < dlo) dlo = v; if (v > dhi) dhi = v; }
+    if (!Number.isFinite(dlo)) { dlo = 0; dhi = 1; }
     const refs = this.refs ? this.refs(M, p).filter(r => Number.isFinite(r.y)) : [];
-    for (const r of refs) { lo = Math.min(lo, r.y); hi = Math.max(hi, r.y); }
+    let lo = this.free ? dlo : Math.min(0, dlo), hi = this.free ? dhi : Math.max(0, dhi);
+    for (const q of refs) { lo = Math.min(lo, q.y); hi = Math.max(hi, q.y); }
+    const span = dhi - dlo, isConst = span <= 1e-5 * Math.max(abs(dhi), abs(dlo), 1e-9);
+    let zoomed = false;
     if (d.yr) [lo, hi] = d.yr;
-    if (abs(lo) < 1e-6 * hi) lo = 0; if (abs(hi) < 1e-6 * -lo) hi = 0;
-    if (hi - lo < 1e-9) { lo = 0; hi = 1; }
-    const flat = d.s.length === 1 && !d.yr && !this.free && Math.min(...d.s[0].y) > .98 * hi;
-    const z = d.yr ? 1 : 1.04, r = nice(lo * z, hi * (flat ? 1.5 : z), this.big ? 5 : 3); this.lo = r.lo; this.hi = r.hi;
-    const dp = places(r.step), ticks = []; for (let t = r.lo; t <= r.hi + r.step / 2; t += r.step) ticks.push(abs(t) < r.step / 1e6 ? 0 : t);
-    this.l = 14 + 7.4 * Math.max(...ticks.map(t => num(t, dp).length));
-    const W = this.W, H = this.H; let h = `<clipPath id="${this.cid}"><rect x="${this.l}" y="8" width="${W - this.l - 8}" height="${H - 30}"/></clipPath>`;
-    for (const t of ticks) { const y = this.Y(t); h += `<line class="${!t && r.lo < 0 ? 'zero' : 'gl'}" x1="${this.l}" x2="${W - 12}" y1="${y}" y2="${y}"/><text x="${this.l - 8}" y="${y + 4}" text-anchor="end">${num(t, dp)}</text>`; }
-    const xr = nice(d.x0, d.x1, W < 260 ? 3 : this.big ? 6 : 4), xd = places(xr.step), xt = []; for (let t = xr.lo; t <= d.x1 + xr.step * 1e-6; t += xr.step) if (t >= d.x0 - 1e-9) xt.push(t);
-    xt.forEach((t, i) => { const last = i === xt.length - 1, end = this.X(t) > W - 40; h += `<text x="${this.X(t) + (end ? 12 : 0)}" y="${H - 4}" text-anchor="${end ? 'end' : 'middle'}">${num(abs(t) < 1e-9 ? 0 : t, xd)}${last && d.xu ? ' ' + d.xu : ''}</text>`; });
+    else if (!this.free && !this.stack && !this.loop && !isConst && dlo > 0 && dlo > .72 * dhi && refs.every(q => q.y >= dlo * .85)) {
+      const pad = span * .18; lo = Math.max(0, dlo - pad); hi = dhi + pad; zoomed = true;
+    }
+    if (!zoomed) { if (abs(lo) < 1e-6 * hi) lo = 0; if (abs(hi) < 1e-6 * -lo) hi = 0; }
+    if (hi - lo < 1e-9) { lo = lo ? lo * .8 : 0; hi = hi ? hi * 1.2 : 1; }
+    const flat = !d.yr && !this.free && !zoomed && isConst && dhi > 0;
+    const z = d.yr || zoomed ? 1 : 1.05, r = nice(lo * z, hi * (flat ? 1.38 : z), this.big ? 5 : 4); this.lo = r.lo; this.hi = r.hi;
+    const dp = places(r.step), ticks = []; for (let t = r.lo; t <= r.hi + r.step * .51; t += r.step) ticks.push(abs(t) < r.step / 1e6 ? 0 : t);
+    const yLabels = ticks.map(t => fmtTick(t, dp));
+    this.l = Math.max(36, 16 + 7.2 * Math.max(...yLabels.map(s => s.length)));
+    const W = this.W, H = this.H, xEnd = W - this.r, yBot = H - this.b, plotW = Math.max(40, xEnd - this.l);
+    let h = `<clipPath id="${this.cid}"><rect x="${this.l}" y="${this.t - 2}" width="${plotW + 2}" height="${yBot - this.t + 4}"/></clipPath>`;
+    // Y-axis unit badge cleanly above the Y-axis
+    if (this.u) h += `<text class="ax-u" x="${this.l}" y="13" text-anchor="start">${svgText(this.u)}</text>`;
+    if (zoomed) h += `<text class="ax-tag" x="${xEnd}" y="13" text-anchor="end">${tl('zoomed scale', 'scala ingrandita')}</text>`;
+    // Horizontal gridlines, Y ticks, and Y labels
+    ticks.forEach((t, i) => {
+      const y = this.Y(t), isZero = !t && r.lo < 0 && r.hi > 0;
+      h += `<line class="${isZero ? 'zero' : 'gl'}" x1="${this.l}" x2="${xEnd}" y1="${y}" y2="${y}"/>`;
+      h += `<line class="tk" x1="${this.l - 4}" x2="${this.l}" y1="${y}" y2="${y}"/>`;
+      h += `<text x="${this.l - 8}" y="${y + 4}" text-anchor="end">${yLabels[i]}</text>`;
+    });
+    // X ticks with automatic anti-overlap density
+    const xProbe = nice(d.x0, d.x1, this.big ? 6 : 4), estChars = Math.max(fmtTick(d.x0, places(xProbe.step)).length, fmtTick(d.x1, places(xProbe.step)).length);
+    const maxXT = Math.max(2, Math.min(this.big ? 7 : 5, Math.floor(plotW / (estChars * 7.6 + 22))));
+    const xr = nice(d.x0, d.x1, maxXT), xd = places(xr.step), xt = [];
+    for (let t = xr.lo; t <= d.x1 + xr.step * 1e-6; t += xr.step) if (t >= d.x0 - 1e-9) xt.push(abs(t) < xr.step / 1e6 ? 0 : t);
+    let lastX = -1e9; const minGap = estChars * 7.2 + 14;
+    xt.forEach(t => {
+      const px = this.X(t);
+      if (px - lastX < minGap) return;
+      lastX = px;
+      const isZero = !t && d.x0 < 0 && d.x1 > 0;
+      h += `<line class="${isZero ? 'zero' : 'glv'}" x1="${px}" x2="${px}" y1="${this.t}" y2="${yBot}"/>`;
+      h += `<line class="tk" x1="${px}" x2="${px}" y1="${yBot}" y2="${yBot + 4}"/>`;
+      const anc = px > xEnd - 12 ? 'end' : px < this.l + 10 ? 'start' : 'middle';
+      h += `<text x="${px}" y="${yBot + 16}" text-anchor="${anc}">${fmtTick(t, xd)}</text>`;
+    });
+    // Explicit X-axis label / unit below X ticks
+    const xCap = d.xl && d.xu ? `${d.xl} (${d.xu})` : d.xl || d.xu;
+    if (xCap) h += `<text class="ax-u" x="${(this.l + xEnd) / 2}" y="${H - 4}" text-anchor="middle">${svgText(xCap)}</text>`;
+    // Axis spines
+    h += `<line class="ax" x1="${this.l}" x2="${this.l}" y1="${this.t}" y2="${yBot}"/><line class="ax" x1="${this.l}" x2="${xEnd}" y1="${yBot}" y2="${yBot}"/>`;
     const line = (a, xs = d.x) => { let q = '', pen = false; for (let i = 0; i < a.length; i++) { if (!Number.isFinite(a[i])) { pen = false; continue; } q += (pen ? 'L' : 'M') + this.X(xs[i]).toFixed(1) + ' ' + this.Y(clamp(a[i], this.lo * 3 - this.hi * 2, this.hi * 3 - this.lo * 2)).toFixed(1); pen = true; } return q; };
     h += `<g clip-path="url(#${this.cid})">`;
     const draw = now => {
       let h = '';
       if (this.stack) for (const s of d.s) h += `<path d="${line(s.y)}${line(s.base).split(/(?=[ML])/).reverse().map(q => 'L' + q.slice(1)).join('')}Z" fill="color-mix(in srgb,${s.c} ${now ? 46 : 20}%,#000)"/>`;
-      else if (this.loop) h += `<path d="${line(d.s[0].y, d.s[0].x)}Z" fill="${d.s[0].c}" opacity=".2"/>`; // the area inside a cycle
-      else if (d.s.length === 1 && !this.free && !this.nofill) { const y = this.Y(clamp(0, this.lo, this.hi)); h += `<path d="${line(d.s[0].y)}L${this.X(d.x1)} ${y}L${this.X(d.x0)} ${y}Z" fill="url(#${this.cid}g)" opacity="${now ? 1 : .4}"/>`; }
-      for (const s of d.s) h += `<path d="${line(s.y, s.x)}" fill="none" stroke="${s.c}" stroke-width="${now ? 2.25 : 2}" stroke-linejoin="round" stroke-linecap="round"${now ? '' : ' opacity=".55"'}${s.dash ? ' stroke-dasharray="6 4"' : ''}/>`;
+      else if (this.loop) h += `<path d="${line(d.s[0].y, d.s[0].x)}Z" fill="${d.s[0].c}" opacity=".2"/>`;
+      else if (d.s.length === 1 && !this.free && !this.nofill) { const y = this.Y(clamp(0, this.lo, this.hi)); h += `<path d="${line(d.s[0].y)}L${this.X(d.x1)} ${y}L${this.X(d.x0)} ${y}Z" fill="url(#${this.cid}g)" opacity="${now ? 1 : .38}"/>`; }
+      for (const s of d.s) h += `<path d="${line(s.y, s.x)}" fill="none" stroke="${s.c}" stroke-width="${now ? 2.3 : 1.9}" stroke-linejoin="round" stroke-linecap="round"${now ? '' : ' opacity=".52"'}${s.dash ? ' stroke-dasharray="6 4"' : ''}/>`;
       return h;
     };
-    if (d.s.length === 1) { const up = this.Y(this.hi), z = this.Y(clamp(0, this.lo, this.hi)), dn = this.Y(this.lo), c = d.s[0].c, st = (y, o) => `<stop offset="${((y - up) / (dn - up)).toFixed(3)}" stop-color="${c}" stop-opacity="${o}"/>`; h += `<linearGradient id="${this.cid}g" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${up}" y2="${dn}">${st(up, .34)}${st(z, .03)}${dn - z > 1 ? st(dn, .34) : ''}</linearGradient>`; }
-    if (!this.fn) h = `<clipPath id="${this.cid}n"><rect x="${this.l}" y="8" width="0" height="${H - 30}"/></clipPath>` + h;
+    if (d.s.length === 1) { const up = this.Y(this.hi), z = this.Y(clamp(0, this.lo, this.hi)), dn = this.Y(this.lo), c = d.s[0].c, st = (y, o) => `<stop offset="${((y - up) / (dn - up)).toFixed(3)}" stop-color="${c}" stop-opacity="${o}"/>`; h += `<linearGradient id="${this.cid}g" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${up}" y2="${dn}">${st(up, .32)}${st(z, .03)}${dn - z > 1 ? st(dn, .32) : ''}</linearGradient>`; }
+    if (!this.fn) h = `<clipPath id="${this.cid}n"><rect x="${this.l}" y="${this.t - 2}" width="0" height="${yBot - this.t + 4}"/></clipPath>` + h;
     h += this.fn ? draw(1) : draw(0) + `<g clip-path="url(#${this.cid}n)">${draw(1)}</g>`;
     h += '</g>';
-    for (const q of refs) { const y = this.Y(q.y); h += `<line x1="${this.l}" x2="${W - 12}" y1="${y}" y2="${y}" stroke="var(--soft)" stroke-width="1.5" stroke-dasharray="6 4"/><text x="${W - 14}" y="${y < 26 ? y + 16 : y - 5}" text-anchor="end" style="paint-order:stroke;stroke:#000;stroke-width:4px">${q.n}</text>`; }
+    // Reference lines with crisp pill badges
+    for (const q of refs) {
+      const y = this.Y(q.y), lbl = plainU(q.n), rw = Math.max(28, lbl.length * 6.8 + 12), ry = y < this.t + 18 ? y + 4 : y - 20;
+      h += `<line x1="${this.l}" x2="${xEnd}" y1="${y}" y2="${y}" stroke="var(--soft)" stroke-width="1.35" stroke-dasharray="5 4"/>`;
+      h += `<rect class="ref-bg" x="${xEnd - rw - 2}" y="${ry}" width="${rw}" height="17" rx="4"/><text class="ref-t" x="${xEnd - 8}" y="${ry + 12.5}" text-anchor="end">${q.n}</text>`;
+    }
     const n = this.dot ? 6 : d.s.length;
-    this.svg.innerHTML = h + (this.fn ? '' : `<line class="pl" y1="10" y2="${H - 24}"/>`) + `<circle r="4.5" fill="var(--ink)" stroke="#000" stroke-width="2" visibility="hidden"/>`.repeat(n);
-    this.line = this.svg.querySelector('.pl'); this.now = this.svg.querySelector(`#${this.cid}n rect`); this.dots = [...this.svg.querySelectorAll('circle')];
-    if (this.keyEl) { const k = d.s.filter(s => s.n).map(s => `<span style="--c:${s.c}">${s.n}</span>`).join(''); if (k !== this.k0) this.keyEl.innerHTML = this.k0 = k; }
+    const guides = this.fn
+      ? `<line class="cg cgx" y1="${this.t}" y2="${yBot}" visibility="hidden"/><line class="cg cgy" x1="${this.l}" x2="${xEnd}" visibility="hidden"/>`
+      : `<line class="pl" y1="${this.t}" y2="${yBot}"/>`;
+    const xPill = `<g class="xp" visibility="hidden"><rect y="${yBot + 2}" height="17" rx="4"/><text y="${yBot + 14}" text-anchor="middle"></text></g>`;
+    const dots = Array.from({ length: n }, (_, i) => {
+      const col = (!this.fn || d.s.length === n) && d.s[i]?.c ? d.s[i].c : d.s.at(-1)?.c || 'var(--ink)';
+      return `<circle r="4.6" fill="#f2f4f6" stroke="${col}" stroke-width="2.4" visibility="hidden"/>`;
+    }).join('');
+    this.svg.innerHTML = h + guides + xPill + dots;
+    this.line = this.svg.querySelector('.pl'); this.cgx = this.svg.querySelector('.cgx'); this.cgy = this.svg.querySelector('.cgy');
+    this.xp = this.svg.querySelector('.xp'); this.xpr = this.xp?.querySelector('rect'); this.xpt = this.xp?.querySelector('text');
+    this.now = this.svg.querySelector(`#${this.cid}n rect`); this.dots = [...this.svg.querySelectorAll('circle')];
+    if (this.keyEl) {
+      const named = d.s.map((s, i) => s.n ? [s, i] : null).filter(Boolean);
+      const k = named.map(([s, i]) => `<span style="--c:${s.c}" data-si="${i}">${s.n}<b></b></span>`).join('');
+      if (k !== this.k0) { this.keyEl.innerHTML = this.k0 = k; this.keyVals = [...this.keyEl.querySelectorAll('span')].map(el => [+el.dataset.si, el.querySelector('b')]); }
+    }
   }
   mark(M, t, p) {
     if (!this.dots) return;
     let pts;
+    const yBot = this.H - this.b, xEnd = this.W - this.r;
     if (this.fn) { pts = this.dot ? this.dot(M, t, p) : []; if (pts.length && !Array.isArray(pts[0])) pts = [pts]; }
     else { pts = this.D.s.map(s => [t, val(s.y, t, M)]); const x = this.X(t); this.line.setAttribute('x1', x); this.line.setAttribute('x2', x); this.now.setAttribute('width', Math.max(0, x - this.l)); }
+    const ex = Math.max(1e-9, abs(this.x1 - this.x0) * 1e-6), ey = Math.max(1e-9, abs(this.hi - this.lo) * 1e-6);
+    let primary = null;
     this.dots.forEach((c, i) => {
-      const q = pts[i], ok = q && q[0] >= this.x0 - 1e-9 && q[0] <= this.x1 * (1 + 1e-9) && q[1] >= this.lo - 1e-9 && q[1] <= this.hi + 1e-9;
-      c.setAttribute('visibility', ok ? 'visible' : 'hidden'); if (ok) { c.setAttribute('cx', this.X(q[0])); c.setAttribute('cy', this.Y(q[1])); }
+      const q = pts[i], ok = q && Number.isFinite(q[0]) && Number.isFinite(q[1]) && q[0] >= this.x0 - ex && q[0] <= this.x1 + ex && q[1] >= this.lo - ey && q[1] <= this.hi + ey;
+      c.setAttribute('visibility', ok ? 'visible' : 'hidden');
+      if (ok) { const cx = this.X(q[0]), cy = this.Y(q[1]); c.setAttribute('cx', cx); c.setAttribute('cy', cy); primary = [cx, cy, q[0], q[1]]; }
     });
+    if (this.cgx && this.cgy) {
+      if (primary && pts.length === 1) {
+        this.cgx.setAttribute('visibility', 'visible'); this.cgx.setAttribute('x1', primary[0]); this.cgx.setAttribute('x2', primary[0]); this.cgx.setAttribute('y1', primary[1]); this.cgx.setAttribute('y2', yBot);
+        this.cgy.setAttribute('visibility', 'visible'); this.cgy.setAttribute('x1', this.l); this.cgy.setAttribute('x2', primary[0]); this.cgy.setAttribute('y1', primary[1]); this.cgy.setAttribute('y2', primary[1]);
+      } else { this.cgx.setAttribute('visibility', 'hidden'); this.cgy.setAttribute('visibility', 'hidden'); }
+    }
+    if (this.xp) {
+      const xVal = this.fn ? primary?.[2] : t, xPx = this.fn ? primary?.[0] : this.X(t);
+      if (xVal != null && Number.isFinite(xPx) && (this.fn || (xVal > this.x0 + ex && xVal < this.x1 - ex))) {
+        const dpX = auto(Math.max(abs(this.x1 - this.x0), abs(this.x1)) * .7), txt = num(xVal, dpX) + (this.D.xu && this.D.xu.length <= 4 ? ' ' + this.D.xu : '');
+        const pw = Math.max(30, txt.length * 6.8 + 10), px = clamp(xPx, this.l + pw / 2, xEnd - pw / 2);
+        this.xp.setAttribute('visibility', 'visible');
+        this.xpr.setAttribute('x', px - pw / 2); this.xpr.setAttribute('width', pw);
+        this.xpt.setAttribute('x', px); this.xpt.textContent = txt;
+      } else this.xp.setAttribute('visibility', 'hidden');
+    }
+    const ydp = this.dp ?? auto(Math.max(abs(this.hi), abs(this.lo)) * .7);
+    if (this.keyVals?.length) {
+      const show = !this.fn || pts.length === this.D.s.length;
+      for (const [si, el] of this.keyVals) {
+        if (!show) { el.textContent = ''; continue; }
+        const s = this.D.s[si], v = !this.fn ? val(s.raw || s.y, t, M) : pts[si]?.[1];
+        el.textContent = v != null && Number.isFinite(v) ? num(v, ydp) : '';
+      }
+    }
     if (this.outEl) {
       const v = this.out ? this.out(M, t, p) : pts.at(-1)?.[1];
-      this.outEl.innerHTML = v == null ? '' : `${num(v, this.dp ?? auto(Math.max(abs(this.hi), abs(this.lo)) * .7))} <small>${this.u || ''}</small>`;
+      this.outEl.innerHTML = v == null ? '' : `${num(v, ydp)} <small>${this.u || ''}</small>`;
     }
   }
 }
@@ -337,7 +433,7 @@ class Stage {
 /* ---------- the page ---------- */
 function Lab(cfg) {
   const { modes } = cfg, topic = TOPICS.find(t => t.id === cfg.id);
-  const card = (o, id, big) => `<div class="ch" id="${id}" style="--c:${o.c || o.series?.at(-1).c || 'transparent'}"><header><h3${!o.c ? ' style="margin-left:' + (o.series || o.fn || big ? '-18px;--c:transparent' : '0') + '"' : ''}>${o.t}</h3>${big ? '' : '<output></output>'}</header>${o.series || o.stack || o.fn ? '<div class="key"></div>' : ''}<svg role="img" aria-label="${o.t.replace(/<[^>]+>|\$/g, '')}"></svg>${o.tex ? `<p class="eq">${rich(o.tex)}</p>` : ''}</div>`;
+  const card = (o, id, big) => `<div class="ch" id="${id}" style="--c:${o.c || o.series?.at(-1).c || 'transparent'}"><header><h3${!o.c ? ' class="nc"' : ''}>${o.t}</h3>${big ? '' : '<output></output>'}</header>${o.series || o.stack || o.fn ? '<div class="key"></div>' : ''}<svg role="img" aria-label="${o.t.replace(/<[^>]+>|\$/g, '')}"></svg>${o.tex ? `<p class="eq">${rich(o.tex)}</p>` : ''}</div>`;
   const ic = d => `<svg class="ic" viewBox="0 0 24 24"><path d="${d}"/></svg>`;
   document.title = topic.n;
   document.body.insertAdjacentHTML('afterbegin', `
@@ -381,7 +477,8 @@ ${cfg.ex ? `<section><h2>${tl('Exercises', 'Esercizi')}</h2><p class="lead">${tl
     const b = mode.budget, cols = b.cols || [tl('Start', 'Inizio'), tl('Now', 'Ora')];
     $('budget').innerHTML = `<div><h2>${b.h}</h2><p class="lead">${rich(b.lead)}</p><table class="eqs"><thead><tr><th>${b.u || ''}</th><th>${rich(cols[0])}</th><th>${rich(cols[1])}</th></tr></thead><tbody>${b.rows.map((r, i) => `<tr style="--c:${r.c}"><th>${r.tex ? tex(r.tex) : ''}${r.n}</th><td id="a${i}"></td><td id="b${i}"></td></tr>`).join('')}</tbody>${b.foot === false ? '' : `<tfoot><tr><th>${b.foot?.tex ? tex(b.foot.tex) : ''}${b.foot?.n || tl('Total', 'Totale')}</th><td id="aT"></td><td id="bT"></td></tr></tfoot>`}</table></div>` +
       card(b.big, 'cE', true);
-    big = new Chart($('cE'), { ...b.big, big: true, stack: b.big.stack ? b.rows.filter(r => r.get) : undefined }, api); charts.push(big);
+    const bigU = b.big.u !== undefined ? b.big.u : b.u ? b.u.split(',')[0].replace(/\s+now$/, '').trim() : '';
+    big = new Chart($('cE'), { ...b.big, u: bigU, big: true, stack: b.big.stack ? b.rows.filter(r => r.get) : undefined }, api); charts.push(big);
     if (G) { G.clear(); G.goalYaw = G.yaw = mode.yaw ?? -.3; G.goalPitch = G.pitch = mode.pitch ?? .15; G.spin = 0; G.intro = calm || window.LABTEST ? 0 : 1; scene = null; G.cv.animate?.([{ opacity: 0 }, { opacity: 1 }], calm ? 0 : 500); }
     grips.forEach(g => g.remove());
     grips = !G ? [] : (mode.grips || []).map(g => {

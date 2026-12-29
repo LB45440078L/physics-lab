@@ -67,17 +67,27 @@ svg.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;str
 #note.bad{color:var(--ink)}
 #note svg{width:18px;height:18px;stroke:var(--warn);vertical-align:-4px;margin-right:6px}
 
-#four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px 28px;padding-block:6px 8px}
-.ch header{padding:0;gap:0 8px;flex-wrap:nowrap;align-items:baseline}
-.ch h3{margin-right:auto}
-.ch h3::before,.key span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:8px}
-.ch output{font-size:20px;font-weight:600;white-space:nowrap}
-.ch output small,.eqs small{font-size:14px;font-weight:400;color:var(--soft)}
-.ch>svg{display:block;width:100%;height:140px;touch-action:pan-y;cursor:crosshair}
-.ch .eq{margin-top:6px;font-size:15px;color:var(--soft);line-height:1.35}
-svg text{font:13px "Hanken Grotesk",system-ui,sans-serif;fill:var(--soft);font-variant-numeric:tabular-nums}
-.gl{stroke:var(--line)}.zero{stroke:#59626a}
-.pl{stroke:var(--ink);stroke-width:1;opacity:.7}
+#four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding-block:10px 8px}
+.ch{background:linear-gradient(180deg,#111519 0%,#0b0e11 100%);border:1px solid #1f252b;border-radius:14px;padding:13px 15px 11px;display:flex;flex-direction:column;transition:border-color .2s,box-shadow .2s}
+.ch:hover{border-color:#323b44}
+.ch header{padding:0;gap:0 8px;flex-wrap:nowrap;align-items:baseline;margin-bottom:4px}
+.ch h3{margin-right:auto;font-size:15px}
+.ch h3.nc::before{display:none}
+.ch h3::before,.key span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:3px;background:var(--c);margin-right:7px;flex:none}
+.ch output{font-size:19px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ch output small,.eqs small{font-size:13px;font-weight:400;color:var(--soft)}
+.ch>svg{display:block;width:100%;height:176px;touch-action:pan-y;cursor:crosshair}
+.ch .eq{margin-top:6px;font-size:14px;color:var(--soft);line-height:1.35}
+svg text{font:12px "Hanken Grotesk",system-ui,sans-serif;fill:var(--soft);font-variant-numeric:tabular-nums}
+svg .ax{stroke:#3a434c;stroke-width:1.15}
+svg .tk{stroke:#46505a;stroke-width:1}
+svg .ax-u{font-size:11.5px;font-weight:600;fill:#c9d1d9;letter-spacing:.01em}
+.gl{stroke:#1d2329}.glv{stroke:#171c21;stroke-dasharray:2 3}.zero{stroke:#59626a;stroke-width:1.2}
+.pl{stroke:var(--ink);stroke-width:1.25;opacity:.85}
+.ref-bg{fill:#0d1115;stroke:#2c343d;stroke-width:1}
+.ref-t{font-size:11px;font-weight:500;fill:#c9d1d9}
+.xp rect{fill:#1c232a;stroke:#47535e;stroke-width:1}
+.xp text{font-size:11px;font-weight:600;fill:var(--ink)}
 
 section{border-top:1px solid var(--line);margin-top:26px;padding-block:clamp(28px,3.4vw,48px)}
 section+section{margin-top:0}
@@ -93,8 +103,10 @@ section+section{margin-top:0}
 .eqs tfoot td,.eqs tfoot th{border-top:1px solid #59626a;color:var(--ink)}
 .probe{display:flex;gap:16px;align-items:center;margin-top:14px}
 .probe label{flex:1;font-size:14px;color:var(--soft)}
-#cE>svg{height:390px}
-.key{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:14px;color:var(--soft);margin:6px 0 8px}
+#cE>svg{height:410px}
+.key{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--soft);margin:2px 0 4px}
+.key span{display:inline-flex;align-items:center;white-space:nowrap}
+.key span::before{margin-right:6px}
 
 .scroll{overflow-x:auto}
 #tab{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin-top:18px}
@@ -116,7 +128,7 @@ section+section{margin-top:0}
 .fine{color:var(--soft);font-size:14px;max-width:90ch;padding-bottom:40px}
 
 @media(max-width:1060px){#pre{order:3;width:100%}#four{grid-template-columns:repeat(2,minmax(0,1fr))}#ctl{grid-template-columns:1fr 1fr}.two{grid-template-columns:minmax(0,1fr)}#quiz{grid-template-columns:1fr 1fr}}
-@media(max-width:560px){#four,#quiz{grid-template-columns:minmax(0,1fr)}#ctl{gap:4px 16px}#note{min-height:96px}#cE>svg{height:240px}.eqs td{font-size:17px}}
+@media(max-width:560px){#four,#quiz{grid-template-columns:minmax(0,1fr)}#ctl{gap:4px 16px}#note{min-height:96px}#cE>svg{height:280px}.eqs td{font-size:17px}}
 #stage{background:radial-gradient(ellipse 60% 75% at 50% 58%,#10161c,#000 75%)}
 </style>
 </head>
@@ -178,7 +190,7 @@ section+section{margin-top:0}
     </div>
   </div>
   <div class="ch" id="cE">
-    <header><h3 style="--c:transparent;margin-left:-18px">Energy along the pipe, as metres of fluid</h3></header>
+    <header><h3 class="nc">Energy along the pipe, as metres of fluid</h3></header>
     <div class="key"><span style="--c:var(--high)">Height</span><span style="--c:var(--press)">Pressure</span><span style="--c:var(--speed)">Motion</span><span style="--c:var(--lost)" id="klost">Lost to friction</span></div>
     <svg role="img" aria-label="Height, pressure and speed energy stacked along the pipe"></svg>
   </div>
@@ -413,39 +425,68 @@ function nice(lo, hi, n = 4) {
 class Chart {
   constructor(id, o) {
     Object.assign(this, o); this.box = $(id); this.svg = this.box.querySelector('svg'); this.out = this.box.querySelector('output');
-    const go = e => { const r = this.svg.getBoundingClientRect(); park((e.clientX - r.left - this.l) / (r.width - this.l - 10) * L); };
-    this.l = 44; this.svg.addEventListener('pointermove', go); this.svg.addEventListener('pointerdown', go);
+    this.t = 22; this.r = 14; this.b = 36; this.l = 44;
+    const go = e => { const r = this.svg.getBoundingClientRect(); park(clamp((e.clientX - r.left - this.l) / Math.max(1, r.width - this.l - this.r), 0, 1) * L); };
+    this.svg.addEventListener('pointermove', go); this.svg.addEventListener('pointerdown', go);
   }
-  X(x) { return this.l + x / L * (this.W - this.l - 10); }
-  Y(y) { return 10 + (this.hi - y) / (this.hi - this.lo) * (this.H - 34); }
+  X(x) { return this.l + x / L * (this.W - this.l - this.r); }
+  Y(y) { return this.t + (this.hi - y) / (this.hi - this.lo) * (this.H - this.t - this.b); }
   draw(m) {
     this.W = this.svg.clientWidth; this.H = this.svg.clientHeight; if (!this.W) return;
-    const ys = this.get(m), all = ys.flatMap(a => Array.from(a)), r = nice(Math.min(0, ...all), Math.max(this.min || 0, ...all) * (this.pad || 1.05), this.n || 3);
+    const ys = this.get(m), all = ys.flatMap(a => Array.from(a)), r = nice(Math.min(0, ...all), Math.max(this.min || 0, ...all) * (this.pad || 1.05), this.n || 4);
     this.lo = r.lo; this.hi = r.hi;
     let dp = 0; while (dp < 3 && Math.abs(r.step * 10 ** dp - Math.round(r.step * 10 ** dp)) > 1e-6) dp++;
+    const ticks = []; for (let t = r.lo; t <= r.hi + r.step * .51; t += r.step) ticks.push(Math.abs(t) < r.step / 1e6 ? 0 : t);
+    const yLbl = ticks.map(t => num(t, dp));
+    this.l = Math.max(38, 16 + 7.2 * Math.max(...yLbl.map(s => s.length)));
+    const xEnd = this.W - this.r, yBot = this.H - this.b;
     let h = '';
-    for (let t = r.lo; t <= r.hi + r.step / 2; t += r.step) { const y = this.Y(t); h += `<line class="${Math.abs(t) < r.step / 9 && r.lo < 0 ? 'zero' : 'gl'}" x1="${this.l}" x2="${this.W - 10}" y1="${y}" y2="${y}"/><text x="${this.l - 8}" y="${y + 4}" text-anchor="end">${num(t, dp)}</text>`; }
-    for (const t of [0, 4, 8, 12, 16]) h += `<text x="${this.X(t)}" y="${this.H - 4}" text-anchor="${t === 16 ? 'end' : 'middle'}" ${t === 16 ? 'dx="8"' : ''}>${t}${t === 16 ? ' m' : ''}</text>`;
+    if (this.u) h += `<text class="ax-u" x="${this.l}" y="13" text-anchor="start">${this.u}</text>`;
+    ticks.forEach((t, i) => {
+      const y = this.Y(t), isZero = Math.abs(t) < r.step / 9 && r.lo < 0;
+      h += `<line class="${isZero ? 'zero' : 'gl'}" x1="${this.l}" x2="${xEnd}" y1="${y}" y2="${y}"/>`;
+      h += `<line class="tk" x1="${this.l - 4}" x2="${this.l}" y1="${y}" y2="${y}"/>`;
+      h += `<text x="${this.l - 8}" y="${y + 4}" text-anchor="end">${yLbl[i]}</text>`;
+    });
+    for (const t of [0, 4, 8, 12, 16]) {
+      const px = this.X(t);
+      h += `<line class="glv" x1="${px}" x2="${px}" y1="${this.t}" y2="${yBot}"/>`;
+      h += `<line class="tk" x1="${px}" x2="${px}" y1="${yBot}" y2="${yBot + 4}"/>`;
+      h += `<text x="${px}" y="${yBot + 16}" text-anchor="${t === 16 ? 'end' : t === 0 ? 'start' : 'middle'}">${t}</text>`;
+    }
+    h += `<text class="ax-u" x="${(this.l + xEnd) / 2}" y="${this.H - 4}" text-anchor="middle">${tl('Pipe position (m)', 'Posizione nel tubo (m)')}</text>`;
+    h += `<line class="ax" x1="${this.l}" x2="${this.l}" y1="${this.t}" y2="${yBot}"/><line class="ax" x1="${this.l}" x2="${xEnd}" y1="${yBot}" y2="${yBot}"/>`;
     const pts = a => Array.from(a, (y, i) => `${this.X(m.x[i]).toFixed(1)} ${this.Y(y).toFixed(1)}`);
+    const cols = ['var(--high)', 'var(--press)', 'var(--speed)', 'var(--lost)'];
     if (this.stack) {
       const base = pts(ys[0].map(() => 0)), P = [base, ...ys.map(pts)];
-      ['--high', '--press', '--speed', '--lost'].forEach((c, i) => {
+      cols.forEach((c, i) => {
         if (i === 3 && !shown.rough) return;
-        h += `<path d="M${P[i + 1].join('L')}L${[...P[i]].reverse().join('L')}Z" fill="color-mix(in srgb,var(${c}) 36%,#000)"/>`;
+        h += `<path d="M${P[i + 1].join('L')}L${[...P[i]].reverse().join('L')}Z" fill="color-mix(in srgb,${c} 38%,#000)"/>`;
       });
-      ['--high', '--press', '--speed', '--lost'].forEach((c, i) => { if (i < 3 || shown.rough) h += `<path d="M${P[i + 1].join('L')}" fill="none" stroke="var(${c})" stroke-width="2"/>`; });
+      cols.forEach((c, i) => { if (i < 3 || shown.rough) h += `<path d="M${P[i + 1].join('L')}" fill="none" stroke="${c}" stroke-width="2.2"/>`; });
     } else {
       h += `<path d="M${pts(ys[0]).join('L')}L${this.X(L)} ${this.Y(0)}L${this.X(0)} ${this.Y(0)}Z" fill="${this.c}" opacity=".18"/>`;
-      if (this.limit && m.limit / 1000 > this.lo) { const y = this.Y(m.limit / 1000); h += `<line x1="${this.l}" x2="${this.W - 10}" y1="${y}" y2="${y}" stroke="var(--soft)" stroke-width="1.5" stroke-dasharray="6 4"/><text x="${this.l + 4}" y="${y - 5}">${tl('boils below', 'bolle sotto')} ${num(m.limit / 1000, 0)}</text>`; }
-      h += `<path d="M${pts(ys[0]).join('L')}" fill="none" stroke="${this.c}" stroke-width="2" stroke-linejoin="round"/>`;
+      if (this.limit && m.limit / 1000 > this.lo) {
+        const y = this.Y(m.limit / 1000), txt = `${tl('boils below', 'bolle sotto')} ${num(m.limit / 1000, 0)} kPa`, rw = txt.length * 6.5 + 12, ry = y < this.t + 18 ? y + 4 : y - 20;
+        h += `<line x1="${this.l}" x2="${xEnd}" y1="${y}" y2="${y}" stroke="var(--soft)" stroke-width="1.35" stroke-dasharray="5 4"/>`;
+        h += `<rect class="ref-bg" x="${this.l + 4}" y="${ry}" width="${rw}" height="17" rx="4"/><text class="ref-t" x="${this.l + 10}" y="${ry + 12.5}">${txt}</text>`;
+      }
+      h += `<path d="M${pts(ys[0]).join('L')}" fill="none" stroke="${this.c}" stroke-width="2.25" stroke-linejoin="round"/>`;
     }
-    this.svg.innerHTML = h + `<line class="pl" y1="10" y2="${this.H - 24}"/>` + ys.map(() => `<circle r="4.5" fill="var(--ink)" stroke="#000" stroke-width="2"/>`).join('');
+    const xPill = `<g class="xp"><rect y="${yBot + 2}" height="17" rx="4"/><text y="${yBot + 14}" text-anchor="middle"></text></g>`;
+    const dots = ys.map((_, i) => `<circle r="4.6" fill="#f2f4f6" stroke="${this.stack ? cols[i] : this.c}" stroke-width="2.4"/>`).join('');
+    this.svg.innerHTML = h + `<line class="pl" y1="${this.t}" y2="${yBot}"/>` + xPill + dots;
     this.ys = ys; this.line = this.svg.querySelector('.pl'); this.dots = this.svg.querySelectorAll('circle');
+    this.xp = this.svg.querySelector('.xp'); this.xpr = this.xp.querySelector('rect'); this.xpt = this.xp.querySelector('text');
   }
   mark(x) {
     if (!this.ys || !this.line) return;
-    const X = this.X(x); this.line.setAttribute('x1', X); this.line.setAttribute('x2', X);
-    this.dots.forEach((d, i) => { d.setAttribute('cx', X); d.setAttribute('cy', this.Y(at(this.ys[i], x))); });
+    const X = this.X(x), xEnd = this.W - this.r; this.line.setAttribute('x1', X); this.line.setAttribute('x2', X);
+    this.dots.forEach((d, i) => { d.setAttribute('cx', X); d.setAttribute('cy', this.Y(at(this.ys[i], x))); d.setAttribute('visibility', this.stack && i === 3 && !shown.rough ? 'hidden' : 'visible'); });
+    const txt = `${num(x, 1)} m`, pw = Math.max(34, txt.length * 6.8 + 10), px = clamp(X, this.l + pw / 2, xEnd - pw / 2);
+    this.xpr.setAttribute('x', px - pw / 2); this.xpr.setAttribute('width', pw);
+    this.xpt.setAttribute('x', px); this.xpt.textContent = txt;
     if (this.out) this.out.innerHTML = `${num(at(this.ys[0], x), this.dp)} <small>${this.u}</small>`;
   }
 }
@@ -454,7 +495,7 @@ const charts = [
   new Chart('cV', { get: m => [m.v], c: 'var(--speed)', u: 'm/s', dp: 2 }),
   new Chart('cA', { get: m => [m.a], c: 'var(--plain)', u: 'm²', dp: 3 }),
   new Chart('cQ', { get: m => [m.q], c: 'var(--plain)', u: 'm³/s', dp: 2, pad: 1.6 }),
-  new Chart('cE', { stack: true, n: 5, get: m => {
+  new Chart('cE', { stack: true, n: 5, u: 'm', get: m => {
     const g = m.rho * G, a = m.z, b = a.map((z, i) => z + m.p[i] / g), c = b.map((h, i) => h + m.v[i] ** 2 / 2 / G);
     return [a, b, c, c.map((h, i) => h + m.loss[i] / g)];
   } })
