@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Heat engines</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=STIX+Two+Text:ital@0;1&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="lab.css">
+</head>
+<body>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="topics.js"></script>
+<script src="lab.js"></script>
+<script src="thermo.js"></script>
+<script>
+const GAS = [['m', tl('Monatomic (He)', 'Monoatomico (He)')], ['d', tl('Diatomic (N₂, air)', 'Biatomico (N₂, aria)')]];
+const cv = g => (g === 'm' ? 1.5 : 2.5) * Rg;
+const warmK = (T, lo = 220, hi = 1200) => clamp((T - lo) / (hi - lo), 0, 1);
+const rateAt = (a, t, M) => { const d = .08; return (val(a, Math.min(M.T, t + d), M) - val(a, Math.max(0, t - d), M)) / 2 / d; };
+// verify both the first law (Q - W = U) and that net work equals the p-V loop area
+function checkCycle(M, Q = M.Q) {
+  let area = 0, uErr = 0;
+  for (let i = 1; i <= M.N; i++) {
+    area += (M.P[i] + M.P[i - 1]) / 2 * (M.V[i] - M.V[i - 1]) / 1000;
+    uErr = Math.max(uErr, abs(Q[i] - M.W[i] - M.U[i]));
+  }
+  const scale = Math.max(abs(M.Wn), ...M.P.map(abs), 1e-6);
+  return Math.max(abs(area - M.Wn) / Math.max(abs(M.Wn), 1e-6), uErr / scale) < 5e-3 ? 0 : 1;
+}
+
+// reusable 3D flywheel (rim + hub + spokes)
+function flywheel(G, r = .4, pos = [0, -.26, -.15]) {
+  const g = G.add(new T.Group()), mat = G.mat('#cfd6dc', { metalness: .78, roughness: .26 });
+  g.add(new T.Mesh(new T.TorusGeometry(r, r * .085, 16, 64), mat));
+  const hub = new T.Mesh(new T.CylinderGeometry(r * .17, r * .17, r * .22, 24), G.mat('#7d8790', { metalness: .7, roughness: .35 }));
+  hub.rotation.x = PI / 2; g.add(hub);
+  for (let i = 0; i < 4; i++) {
+    const s = new T.Mesh(new T.BoxGeometry(r * 1.92, r * .08, r * .07), G.mat('#8f99a3', { metalness: .7, roughness: .35 }));
+    s.rotation.z = i * PI / 4; g.add(s);
+  }
+  g.position.set(...pos); return g;
+}
+
+// reciprocating cylinder with rigid crank-slider & flywheel for internal-combustion cycles (Otto / Diesel)
+function crankEngine(G, kind) {
+  const yTop = 1.18, hMin = .16, hMax = .86, Rc = (hMax - hMin) / 2, Lrod = .82, yC = yTop - hMin - .11 - (Lrod + Rc);
+  const fl = G.floor(), cyl = G.glass(new T.CylinderGeometry(.38, .38, .98, 48, 1, true), '#a9c6e0', .07);
+  const head = G.mesh(new T.CylinderGeometry(.42, .42, .07, 48), '#49525a', { metalness: .7, roughness: .3 });
+  const rimT = G.mesh(new T.TorusGeometry(.39, .016, 12, 48), '#8fa3b5', { metalness: .75, roughness: .25 });
+  const rimB = G.mesh(new T.TorusGeometry(.39, .016, 12, 48), '#8fa3b5', { metalness: .75, roughness: .25 });
+  const pis = G.mesh(new T.CylinderGeometry(.365, .365, .14, 48), '#aeb7bf', { metalness: .78, roughness: .26 });
+  const ring = G.mesh(new T.TorusGeometry(.367, .01, 10, 48), '#3b4249', { metalness: .6, roughness: .4 });
+  const rod = G.rod('#cfd6dc', 1.1), pin = G.ball(C.f), wp = G.ball('#d5dade'), wh = flywheel(G, .42, [0, yC, -.14]);
+  const arm = G.rod('#8f99a3', .95), m = G.gas(130, .95), aw = G.arrow(C.w, 'W'), fq = G.flow(24, C.f), fc = G.flow(22, C.v);
+  const lT = G.label('', true), lP = G.label('', true);
+  // top accessory: spark plug (Otto) or fuel injector (Diesel)
+  const plug = G.mesh(new T.CylinderGeometry(.045, .045, .18, 20), kind === 'otto' ? '#e6ebf0' : '#7b858e', { metalness: kind === 'otto' ? .2 : .75, roughness: .3 });
+  const tip = G.mesh(new T.CylinderGeometry(.02, .014, .09, 16), '#aeb7bf', { metalness: .8, roughness: .25 });
+  const spark = kind === 'otto' ? G.flash(C.y) : null;
+  const spray = kind === 'diesel' ? G.flow(28, C.f) : null;
+  rimT.rotation.x = rimB.rotation.x = ring.rotation.x = PI / 2;
+  return {
+    set() {
+      fl.set(-1.15, 1.15, -.7, .7, -.82);
+      cyl.position.set(0, .69, 0); head.position.set(0, 1.215, 0);
+      rimT.position.set(0, 1.18, 0); rimB.position.set(0, .20, 0);
+      plug.position.set(0, 1.33, 0); tip.position.set(0, 1.19, 0);
+    },
+    at(t, M) {
+      const V = val(M.V, t, M), K = val(M.K, t, M), P = val(M.P, t, M);
+      const u = clamp((V - M.V2) / (M.V1 - M.V2), 0, 1), h = hMin + (hMax - hMin) * u, yP = yTop - h, yPin = yP - .11;
+      const leg = Math.min(3, t / 4 | 0), dir = leg === 0 ? -1 : leg === 1 ? (kind === 'diesel' ? 1 : -1) : 1;
+      const d = yPin - yC, cs = clamp((d * d + Rc * Rc - Lrod * Lrod) / (2 * d * Rc), -1, 1), sn = dir * sqrt(Math.max(0, 1 - cs * cs));
+      const cp = [Rc * sn, yC + Rc * cs, 0];
+      pis.position.set(0, yP - .07, 0); ring.position.set(0, yP - .025, 0);
+      wp.set([0, yPin, .02], .032); pin.set(cp, .042); rod.set([0, yPin, 0], cp);
+      arm.set([0, yC, -.06], [cp[0], cp[1], -.06]); wh.rotation.z = -atan2(sn, cs);
+      const e = Math.min(.95 * G.u, .028);
+      m.set([-.24, yP, -.24], [.24, yTop, .24], at3(M.s, t, M), warmK(K, 250, 2100), 130, e);
+      const q = rateAt(M.Q, t, M), w = rateAt(M.W, t, M);
+      head.material.emissive.set(q > .05 ? C.f : q < -.05 ? C.v : '#000');
+      head.material.emissiveIntensity = clamp(abs(q) / 9, 0, .85);
+      if (spark) spark.set([0, 1.14, 0], .14, leg === 1 ? (t - 4) / 1.4 : -1);
+      if (spray) spray.set([0, 1.16, 0], [0, yP + .03, 0], t * 1.4, leg === 1 ? .95 : 0, 4.2 * G.u);
+      fq.set([-.95, 1.05, .15], [-.42, 1.05, .15], t * .7, q > .05 ? clamp(q / 10, 0, 1) : 0, 3.2 * G.u);
+      fc.set([.42, .45, .15], [.95, .45, .15], t * .7, q < -.05 ? clamp(-q / 10, 0, 1) : 0, 3.2 * G.u);
+      aw.set([.68, yP - .05, 0], [0, clamp(w * 2.2, -16, 16) * G.u, 0]);
+      lT.text(`${num(K, 0)} K`); lT.at = [-.74, .78, .2];
+      lP.text(`${num(P, 0)} kPa`); lP.at = [.76, 1.08, .2];
+    }
+  };
+}
+
+// 1. CARNOT CYCLE
+const carnot = {
+  name: tl('Carnot cycle', 'Ciclo di Carnot'), yaw: -.32, pitch: .15,
+  params: [
+    pickOne('g', 'Gas', 'm', GAS),
+    slider('H', tl('Hot source', 'Sorgente calda'), 700, 350, 1200, 10, 'K'),
+    slider('L', tl('Cold sink', 'Sorgente fredda'), 300, 200, 600, 10, 'K'),
+    slider('r', tl('Isothermal ratio', 'Rapporto isotermo'), 2.2, 1.3, 3.5, .1, '×')
+  ],
+  solve(p) {
+    const H = p.H, L = Math.min(p.L, H - 30), c = cv(p.g), inv = c / Rg, ga = 1 + Rg / c, x = (H / L) ** inv;
+    const V1 = 10, V2 = V1 * p.r, V3 = V2 * x, V4 = V1 * x, S0 = Rg * Math.log(p.r);
+    const Qh = H * S0 / 1000, Qc = L * S0 / 1000, A = c * (H - L) / 1000, Wn = Qh - Qc;
+    const st = z => {
+      const i = Math.min(3, z | 0), f = z - i, lg = (a, b) => a * (b / a) ** f;
+      if (i === 0) return { V: lg(V1, V2), K: H, S: S0 * f, Q: Qh * f, W: Qh * f };
+      if (i === 1) { const V = lg(V2, V3), K = H * (V2 / V) ** (1 / inv); return { V, K, S: S0, Q: Qh, W: Qh + c * (H - K) / 1000 }; }
+      if (i === 2) return { V: lg(V3, V4), K: L, S: S0 * (1 - f), Q: Qh - Qc * f, W: Qh + A - Qc * f };
+      const V = lg(V4, V1), K = L * (V4 / V) ** (1 / inv);
+      return { V, K, S: 0, Q: Qh - Qc, W: Qh + A - Qc - c * (K - L) / 1000 };
+    };
+    const hOf = V => .18 + .82 * Math.log(V / V1) / Math.log(V3 / V1);
+    const M = sample(16, t => {
+      const y = Math.min(3.999999, t / 4), z = (y | 0) + smooth(y - (y | 0)), o = st(z);
+      return { ...o, P: Rg * o.K / o.V, U: c * (o.K - H) / 1000 };
+    });
+    M.s = flown(M, M.K, [() => .85, i => hOf(M.V[i]), () => .75]);
+    return Object.assign(M, { H, L, ga, V1, V2, V3, V4, S0, Qh, Qc, Wn, eta: 1 - L / H, hOf, legs: [[Qh, Qh], [0, A], [-Qc, -Qc], [0, -A]] });
+  },
+  check: M => checkCycle(M),
+  view: () => ({ a: [-1.35, -.15, -.5], b: [1.35, 1.5, .5] }),
+  scene(G) {
+    const v = G.vessel(), m = G.gas(120, 1.05), fl = G.floor(), a = [-.4, .06, -.35];
+    const hot = G.box3('#7a3513', { emissive: C.f, emissiveIntensity: .32 }), cold = G.box3('#173c61', { emissive: C.v, emissiveIntensity: .28 });
+    const jk = G.mesh(new T.BoxGeometry(1, 1, 1), '#b98d63', { transparent: true, opacity: .24, depthWrite: false });
+    const fH = G.flow(24, C.f), fC = G.flow(24, C.v), aw = G.arrow(C.w, 'W');
+    const l1 = G.label('', true), l2 = G.label('', true), l3 = G.label('', true);
+    return {
+      set(M) {
+        fl.set(-1.45, 1.45, -.7, .7, -.16);
+        hot.set([-1.05, .36, 0], [.48, .86, .68]); cold.set([1.05, .36, 0], [.48, .86, .68]);
+        l1.text(tl(`hot ${num(M.H, 0)} K`, `calda ${num(M.H, 0)} K`)); l1.at = [-1.05, .92, .2];
+        l2.text(tl(`cold ${num(M.L, 0)} K`, `fredda ${num(M.L, 0)} K`)); l2.at = [1.05, .92, .2];
+      },
+      at(t, M) {
+        const leg = Math.min(3, t / 4 | 0), h = .06 + M.hOf(val(M.V, t, M)), b = [.4, h, .35];
+        const q = rateAt(M.Q, t, M), w = rateAt(M.W, t, M), K = val(M.K, t, M), z = clamp(abs(q) / 1.5, 0, 1);
+        v.set(a, b, 1.14, leg === 0 ? z : leg === 2 ? -z : 0);
+        m.set(a, b, at3(M.s, t, M), warmK(K, 200, 1200));
+        jk.visible = leg === 1 || leg === 3; jk.position.set(0, .6, 0); jk.scale.set(.94, 1.12, .84);
+        fH.set([-.82, .22, .36], [-.35, .22, .36], t * .55, leg === 0 ? z : 0, 3 * G.u);
+        fC.set([.35, .22, .36], [.82, .22, .36], t * .55, leg === 2 ? z : 0, 3 * G.u);
+        aw.set([.32, h + 3 * G.u, 0], [0, clamp(w * 5.5, -14, 14) * G.u, 0]);
+        l3.text(leg === 1 || leg === 3 ? tl('insulated', 'isolato') : `${num(K, 0)} K`); l3.at = [0, -.09, .45];
+      }
+    };
+  },
+  flag: (M, t) => ({
+    at: [0, .06 + M.hOf(val(M.V, t, M)), 0],
+    t: [tl('hot isothermal expansion', 'espansione isoterma calda'), tl('adiabatic expansion', 'espansione adiabatica'), tl('cold isothermal compression', 'compressione isoterma fredda'), tl('adiabatic compression', 'compressione adiabatica')][Math.min(3, t / 4 | 0)]
+  }),
+  note: M => tl(`Carnot takes ${sig(M.Qh)} kJ at ${num(M.H, 0)} K, rejects ${sig(M.Qc)} kJ at ${num(M.L, 0)} K and delivers ${sig(M.Wn)} kJ of work: efficiency ${num(M.eta * 100, 1)}%. Switch the gas or the ratio: the shape and work change, the efficiency never does.`, `Carnot assorbe ${sig(M.Qh)} kJ a ${num(M.H, 0)} K, cede ${sig(M.Qc)} kJ a ${num(M.L, 0)} K e produce ${sig(M.Wn)} kJ di lavoro: rendimento ${num(M.eta * 100, 1)}%. Cambia il gas o il rapporto: cambiano forma e lavoro, ma il rendimento mai.`),
+  charts: [
+    { t: tl('Pressure and volume', 'Pressione e volume'), u: 'kPa', loop: true, fn: M => ({ x: [0], xr: [0, M.V3 * 1.1], xu: 'L', yr: [0, 1.08 * Math.max(...M.P)], s: [{ x: [...M.V], y: [...M.P], c: C.v }] }), dot: (M, t) => [val(M.V, t, M), val(M.P, t, M)], tex: tl('Area = net work.', 'Area = lavoro netto.') },
+    { t: tl('Temperature and entropy', 'Temperatura ed entropia'), u: 'K', loop: true, fn: M => ({ x: [0], xr: [0, M.S0 * 1.18], xu: 'J/K', yr: [0, 1.12 * M.H], s: [{ x: [0, M.S0, M.S0, 0, 0], y: [M.H, M.H, M.L, M.L, M.H], c: C.f }] }), dot: (M, t) => [val(M.S, t, M), val(M.K, t, M)], tex: tl('A rectangle: no heat crosses a gap.', 'Un rettangolo: nessun salto termico.') },
+    { t: tl('Efficiency and hot source', 'Rendimento e sorgente calda'), u: '%', c: C.h, fn: M => ({ x: range(M.L, 1200, 120), xr: [0, 1200], xu: 'K', yr: [0, 100], s: [{ y: range(M.L, 1200, 120, H => 100 * (1 - M.L / H)), c: C.h }] }), dot: M => [M.H, 100 * M.eta], tex: R`$\eta_C=1-\dfrac{T_c}{T_h}$` },
+    { t: tl('Temperature of the gas', 'Temperatura del gas'), u: 'K', c: C.w, get: M => M.K, tex: tl('Two isotherms, two adiabats.', 'Due isoterme, due adiabatiche.') }
+  ],
+  budget: {
+    h: tl('The theoretical ceiling', 'Il limite teorico'),
+    lead: tl(R`All heat enters at $T_h$ and leaves at $T_c$, with adiabatic strokes bridging the gap reversibly. Because $Q_c/Q_h=T_c/T_h$, no engine between the same two temperatures can beat Carnot.`, R`Tutto il calore entra a $T_h$ ed esce a $T_c$, mentre le due adiabatiche collegano le temperature in modo reversibile. Poiché $Q_c/Q_h=T_c/T_h$, nessun motore tra le stesse due temperature può fare meglio di Carnot.`),
+    u: 'kJ', dp: 2, cols: [tl('Heat in', 'Calore'), tl('Work out', 'Lavoro')],
+    rows: [tl('hot isotherm', 'isoterma calda'), tl('adiabatic expansion', 'espansione adiabatica'), tl('cold isotherm', 'isoterma fredda'), tl('adiabatic compression', 'compressione adiabatica')].map((n, i) => ({ n, c: [C.f, C.g, C.v, C.g][i], cells: M => M.legs[i] })),
+    big: { t: tl('Heat, work and internal energy, in kJ', 'Calore, lavoro ed energia interna, in kJ'), series: [{ n: tl('Heat', 'Calore'), c: C.f, get: M => M.Q }, { n: tl('Work', 'Lavoro'), c: C.w, get: M => M.W }, { n: tl('Internal energy', 'Energia interna'), c: C.h, get: M => M.U }] }
+  }
+};
+
+// 2. STIRLING CYCLE (alpha twin-cylinder + regenerator)
+const stirling = {
+  name: tl('Stirling cycle', 'Ciclo di Stirling'), yaw: -.26, pitch: .16,
+  params: [
+    pickOne('g', 'Gas', 'd', GAS),
+    slider('H', tl('Hot side', 'Lato caldo'), 700, 350, 1200, 10, 'K'),
+    slider('L', tl('Cold side', 'Lato freddo'), 300, 200, 600, 10, 'K'),
+    slider('r', tl('Volume ratio', 'Rapporto di volume'), 2.4, 1.3, 4.0, .1, '×'),
+    slider('e', tl('Regenerator', 'Rigeneratore'), 100, 0, 100, 5, '%')
+  ],
+  solve(p) {
+    const H = p.H, L = Math.min(p.L, H - 30), c = cv(p.g), ep = p.e / 100;
+    const V1 = 10, V2 = V1 * p.r, dSiso = Rg * Math.log(p.r), dSreg = c * Math.log(H / L);
+    const QhIso = H * dSiso / 1000, QcIso = L * dSiso / 1000, Qreg = c * (H - L) / 1000;
+    const QhExt = QhIso + (1 - ep) * Qreg, QcExt = QcIso + (1 - ep) * Qreg, Wn = QhIso - QcIso;
+    const etaOf = e => Wn / (QhIso + (1 - e) * Qreg);
+    const st = z => {
+      const i = Math.min(3, z | 0), f = z - i;
+      if (i === 0) { const V = V1 * p.r ** f; return { V, K: H, S: dSreg + dSiso * f, W: QhIso * f, Q: QhIso * f, Qx: QhIso * f, reg: 0, vH: V, vC: 0 }; }
+      if (i === 1) { const K = mix(H, L, f); return { V: V2, K, S: dSiso + c * Math.log(K / L), W: QhIso, Q: QhIso - Qreg * f, Qx: QhIso - (1 - ep) * Qreg * f, reg: ep * Qreg * f, vH: V2 * (1 - f), vC: V2 * f }; }
+      if (i === 2) { const V = V2 * p.r ** (-f); return { V, K: L, S: dSiso * (1 - f), W: QhIso - QcIso * f, Q: QhIso - Qreg - QcIso * f, Qx: QhIso - (1 - ep) * Qreg - QcIso * f, reg: ep * Qreg, vH: 0, vC: V }; }
+      const K = mix(L, H, f);
+      return { V: V1, K, S: c * Math.log(K / L), W: Wn, Q: Wn - Qreg * (1 - f), Qx: Wn - (1 - ep) * Qreg * (1 - f), reg: ep * Qreg * (1 - f), vH: V1 * f, vC: V1 * (1 - f) };
+    };
+    const M = sample(16, t => {
+      const y = Math.min(3.999999, t / 4), z = (y | 0) + smooth(y - (y | 0)), o = st(z);
+      return { ...o, P: Rg * o.K / o.V, U: c * (o.K - H) / 1000 };
+    });
+    M.sH = flown(M, M.K.map(() => H), [() => .7, i => .09 + .9 * M.vH[i] / V2, () => .64]);
+    M.sC = flown(M, M.K.map(() => L), [() => .7, i => .09 + .9 * M.vC[i] / V2, () => .64]);
+    return Object.assign(M, {
+      H, L, V1, V2, dSiso, dSreg, QhIso, QcIso, Qreg, QhExt, QcExt, Wn, ep,
+      eta: etaOf(ep), etaC: 1 - L / H, etaOf,
+      legs: [[QhIso, QhIso], [-(1 - ep) * Qreg, 0], [-QcIso, -QcIso], [(1 - ep) * Qreg, 0]]
+    });
+  },
+  check: M => checkCycle(M, M.Q),
+  view: () => ({ a: [-1.45, -.18, -.5], b: [1.45, 1.48, .5] }),
+  scene(G) {
+    const vH = G.vessel(), vC = G.vessel(), mH = G.gas(120, .95), mC = G.gas(120, .95), fl = G.floor();
+    const duct = G.glass(new T.CylinderGeometry(.11, .11, .92, 24, 1, true), '#a9c6e0', .08);
+    const regBox = G.box3('#6e5c4a', { metalness: .65, roughness: .35, emissive: C.f, emissiveIntensity: 0 });
+    const fins = range(0, 4, 4, () => G.box3('#c98a4a', { metalness: .7, roughness: .3, emissive: C.f, emissiveIntensity: 0 }));
+    const fH = G.flow(20, C.f), fC = G.flow(20, C.v), fR = G.flow(22, C.y), aw = G.arrow(C.w, 'W');
+    const lH = G.label('', true), lC = G.label('', true), lR = G.label('', true);
+    const aH = [-1.18, .06, -.32], aC = [.48, .06, -.32];
+    duct.rotation.z = PI / 2;
+    return {
+      set(M, p) {
+        fl.set(-1.5, 1.5, -.7, .7, -.16);
+        duct.position.set(0, .18, 0);
+        regBox.set([0, .18, 0], [.38, .26, .26]);
+        fins.forEach((f, i) => f.set([-.14 + i * .07, .18, 0], [.016, .28, .28]));
+        lH.text(tl(`hot ${num(M.H, 0)} K`, `caldo ${num(M.H, 0)} K`)); lH.at = [-.83, -.1, .4];
+        lC.text(tl(`cold ${num(M.L, 0)} K`, `freddo ${num(M.L, 0)} K`)); lC.at = [.83, -.1, .4];
+        lR.text(p.e > 0 ? tl(`regenerator ${num(p.e, 0)}%`, `rigeneratore ${num(p.e, 0)}%`) : tl('no regenerator', 'senza rigeneratore')); lR.at = [0, .44, .18];
+      },
+      at(t, M, p) {
+        const leg = Math.min(3, t / 4 | 0), v1 = val(M.vH, t, M), v2 = val(M.vC, t, M), reg = val(M.reg, t, M);
+        const hH = .09 + .92 * v1 / M.V2, hC = .09 + .92 * v2 / M.V2;
+        const bH = [-.48, .06 + hH, .32], bC = [1.18, .06 + hC, .32];
+        const qx = rateAt(M.Qx, t, M), w = rateAt(M.W, t, M), z = clamp(abs(qx) / 1.8, 0, 1);
+        const hotOn = leg === 0 || (leg === 3 && p.e < 100), coldOn = leg === 2 || (leg === 1 && p.e < 100);
+        vH.set(aH, bH, 1.08, hotOn ? z : 0);
+        vC.set(aC, bC, 1.08, coldOn ? -z : 0);
+        const nH = Math.round(120 * v1 / Math.max(v1 + v2, 1e-6)), nC = 120 - nH, e = Math.min(.95 * G.u, .026);
+        mH.visible = nH > 0; if (nH > 0) mH.set(aH, bH, at3(M.sH, t, M), warmK(M.H, 200, 1100), nH, e);
+        mC.visible = nC > 0; if (nC > 0) mC.set(aC, bC, at3(M.sC, t, M), warmK(M.L, 200, 1100), nC, e);
+        const rk = M.Qreg > 1e-6 ? clamp(reg / M.Qreg, 0, 1) : 0;
+        regBox.visible = p.e > 0; regBox.material.emissiveIntensity = rk * .75;
+        fins.forEach(f => { f.visible = p.e > 0; f.material.emissiveIntensity = rk * .9; });
+        fH.set([-.83, -.32, .15], [-.83, .04, .15], t * .6, hotOn ? z : 0, 6 * G.u);
+        fC.set([.83, .04, .15], [.83, -.32, .15], t * .6, coldOn ? z : 0, 6 * G.u);
+        fR.set(leg === 1 ? [-.44, .18, .18] : [.44, .18, .18], leg === 1 ? [.44, .18, .18] : [-.44, .18, .18], t * .85, leg === 1 || leg === 3 ? .9 : 0, 2.2 * G.u);
+        aw.set([0, .95, 0], [0, clamp(w * 4.5, -14, 14) * G.u, 0]);
+      }
+    };
+  },
+  flag: (M, t) => ({
+    at: [0, .55, 0],
+    t: [tl('hot isothermal expansion', 'espansione isoterma calda'), tl('isochoric cooling (into regenerator)', 'raffreddamento isocoro (al rigeneratore)'), tl('cold isothermal compression', 'compressione isoterma fredda'), tl('isochoric heating (from regenerator)', 'riscaldamento isocoro (dal rigeneratore)')][Math.min(3, t / 4 | 0)]
+  }),
+  note: (M, p) => p.e === 100
+    ? tl(`With an ideal regenerator, the ${sig(M.Qreg)} kJ released during isochoric cooling are stored and returned on the way back. External heat enters only at ${num(M.H, 0)} K, so efficiency hits the Carnot limit: ${num(M.eta * 100, 1)}%.`, `Con un rigeneratore ideale, i ${sig(M.Qreg)} kJ ceduti nel raffreddamento isocoro vengono accumulati e restituiti al ritorno. Il calore esterno entra solo a ${num(M.H, 0)} K, quindi il rendimento raggiunge il limite di Carnot: ${num(M.eta * 100, 1)}%.`)
+    : tl(`The regenerator recovers ${num(p.e, 0)}% of the ${sig(M.Qreg)} kJ isochoric heat. The remaining ${sig((1 - M.ep) * M.Qreg)} kJ must be paid by the hot source, dropping efficiency to ${num(M.eta * 100, 1)}% (Carnot limit: ${num(M.etaC * 100, 1)}%).`, `Il rigeneratore recupera il ${num(p.e, 0)}% dei ${sig(M.Qreg)} kJ isocori. I restanti ${sig((1 - M.ep) * M.Qreg)} kJ vanno forniti dalla sorgente calda, facendo scendere il rendimento al ${num(M.eta * 100, 1)}% (limite di Carnot: ${num(M.etaC * 100, 1)}%).`),
+  charts: [
+    { t: tl('Pressure and volume', 'Pressione e volume'), u: 'kPa', loop: true, fn: M => ({ x: [0], xr: [0, M.V2 * 1.15], xu: 'L', yr: [0, 1.08 * Math.max(...M.P)], s: [{ x: [...M.V], y: [...M.P], c: C.v }] }), dot: (M, t) => [val(M.V, t, M), val(M.P, t, M)], tex: tl('Two isotherms, two isochores.', 'Due isoterme, due isocore.') },
+    { t: tl('Temperature and entropy', 'Temperatura ed entropia'), u: 'K', loop: true, fn: M => ({ x: [0], xr: [0, (M.dSiso + M.dSreg) * 1.12], xu: 'J/K', yr: [0, 1.12 * M.H], s: [{ x: [...M.S], y: [...M.K], c: C.f }] }), dot: (M, t) => [val(M.S, t, M), val(M.K, t, M)], tex: tl('Equal horizontal shifts cancel.', 'I due tratti obliqui si compensano.') },
+    { t: tl('Efficiency and regenerator', 'Rendimento e rigeneratore'), u: '%', c: C.h, fn: M => ({ x: range(0, 100, 100), xr: [0, 100], xu: '%', yr: [0, 100], s: [{ y: range(0, 100, 100, e => 100 * M.etaOf(e / 100)), c: C.h }] }), refs: M => [{ y: 100 * M.etaC, n: tl('Carnot limit', 'limite di Carnot') }], dot: (M, t, p) => [p.e, 100 * M.eta], tex: tl('Reaches Carnot at 100%.', 'Raggiunge Carnot al 100%.') },
+    { t: tl('Stored in regenerator', 'Nel rigeneratore'), u: 'kJ', c: C.y, get: M => M.reg, tex: R`$Q_{reg}=\varepsilon\,c_V(T_h-T_c)$` }
+  ],
+  budget: {
+    h: tl('The secret of the regenerator', 'Il segreto del rigeneratore'),
+    lead: tl(R`The two constant-volume strokes exchange equal and opposite heat, $\pm c_V(T_h-T_c)$. A regenerator stores that heat internally as the gas cools and gives it back as it warms, so external heat only enters during the hot isotherm.`, R`I due tratti a volume costante scambiano calori uguali e opposti, $\pm c_V(T_h-T_c)$. Un rigeneratore trattiene quel calore mentre il gas si raffredda e lo restituisce quando si scalda, così il calore esterno entra solo nell’isoterma calda.`),
+    u: 'kJ', dp: 2, cols: [tl('External heat', 'Calore esterno'), tl('Work out', 'Lavoro')],
+    rows: [tl('hot expansion', 'espansione calda'), tl('isochoric cooling', 'raffreddamento isocoro'), tl('cold compression', 'compressione fredda'), tl('isochoric heating', 'riscaldamento isocoro')].map((n, i) => ({ n, c: [C.f, C.y, C.v, C.y][i], cells: M => M.legs[i] })),
+    big: { t: tl('External heat, regenerator and work, in kJ', 'Calore esterno, rigeneratore e lavoro, in kJ'), series: [{ n: tl('External heat', 'Calore esterno'), c: C.f, get: M => M.Qx }, { n: tl('Regenerator', 'Rigeneratore'), c: C.y, get: M => M.reg }, { n: tl('Work', 'Lavoro'), c: C.w, get: M => M.W }] }
+  }
+};
+
+// 3. OTTO CYCLE (spark-ignition petrol engine)
+const otto = {
+  name: tl('Otto cycle', 'Ciclo Otto'), yaw: -.3, pitch: .12,
+  params: [
+    pickOne('g', 'Gas', 'd', GAS),
+    slider('r', tl('Compression ratio', 'Rapporto di compressione'), 9, 4, 14, .5, '×'),
+    slider('q', tl('Combustion heat', 'Calore di combustione'), 25, 10, 50, 1, 'kJ'),
+    slider('T', tl('Intake temperature', 'Temp. di aspirazione'), 300, 250, 400, 10, 'K')
+  ],
+  solve(p) {
+    const c = cv(p.g), ga = 1 + Rg / c, T1 = p.T, V1 = Rg * T1 / 100, V2 = V1 / p.r;
+    const T2 = T1 * p.r ** (ga - 1), T3 = T2 + p.q * 1000 / c, T4 = T3 * p.r ** (1 - ga);
+    const Qh = p.q, Qc = c * (T4 - T1) / 1000, Wn = Qh - Qc, dS = c * Math.log(T3 / T2);
+    const W01 = -c * (T2 - T1) / 1000, W23 = c * (T3 - T4) / 1000;
+    const st = z => {
+      const i = Math.min(3, z | 0), f = z - i;
+      if (i === 0) { const V = V1 * (V2 / V1) ** f, K = T1 * (V1 / V) ** (ga - 1); return { V, K, S: 0, Q: 0, W: -c * (K - T1) / 1000 }; }
+      if (i === 1) { const K = mix(T2, T3, f); return { V: V2, K, S: c * Math.log(K / T2), Q: c * (K - T2) / 1000, W: W01 }; }
+      if (i === 2) { const V = V2 * (V1 / V2) ** f, K = T3 * (V2 / V) ** (ga - 1); return { V, K, S: dS, Q: Qh, W: W01 + c * (T3 - K) / 1000 }; }
+      const K = mix(T4, T1, f);
+      return { V: V1, K, S: c * Math.log(K / T1), Q: Qh - c * (T4 - K) / 1000, W: Wn };
+    };
+    const M = sample(16, t => {
+      const y = Math.min(3.999999, t / 4), z = (y | 0) + smooth(y - (y | 0)), o = st(z);
+      return { ...o, P: Rg * o.K / o.V, U: c * (o.K - T1) / 1000 };
+    });
+    M.s = flown(M, M.K, [() => .5, i => .16 + .7 * (M.V[i] - V2) / (V1 - V2), () => .5], .45);
+    return Object.assign(M, {
+      ga, T1, T2, T3, T4, V1, V2, dS, Qh, Qc, Wn,
+      eta: 1 - p.r ** (1 - ga), etaC: 1 - T1 / T3,
+      legs: [[0, W01], [Qh, 0], [0, W23], [-Qc, 0]]
+    });
+  },
+  check: M => checkCycle(M),
+  view: () => ({ a: [-.95, -.82, -.48], b: [1.02, 1.48, .48] }),
+  scene: G => crankEngine(G, 'otto'),
+  flag: (M, t) => ({
+    at: [0, 1.38, 0],
+    t: [tl('adiabatic compression', 'compressione adiabatica'), tl('spark: isochoric combustion', 'scintilla: combustione isocora'), tl('adiabatic power stroke', 'espansione adiabatica (fase utile)'), tl('isochoric exhaust', 'scarico isocoro')][Math.min(3, t / 4 | 0)]
+  }),
+  note: (M, p) => p.r > 12
+    ? { warn: tl(`At ${num(p.r, 1)}× compression the mixture reaches ${num(M.T2, 0)} K before the spark. Real petrol would self-ignite too early (knocking); ideal efficiency here is ${num(M.eta * 100, 1)}%.`, `Con compressione ${num(p.r, 1)}× la miscela arriva a ${num(M.T2, 0)} K prima della scintilla. La benzina reale si accenderebbe da sola troppo presto (battito in testa); il rendimento ideale è ${num(M.eta * 100, 1)}%.`) }
+    : tl(`Compressing ${num(p.r, 1)}× warms the air to ${num(M.T2, 0)} K; the spark lifts it to ${num(M.T3, 0)} K. Efficiency is ${num(M.eta * 100, 1)}% (versus ${num(M.etaC * 100, 1)}% for Carnot) and depends only on compression ratio and γ.`, `La compressione di ${num(p.r, 1)}× porta l’aria a ${num(M.T2, 0)} K; la scintilla la spinge a ${num(M.T3, 0)} K. Il rendimento è ${num(M.eta * 100, 1)}% (contro ${num(M.etaC * 100, 1)}% per Carnot) e dipende solo da r e γ.`),
+  charts: [
+    { t: tl('Pressure and volume', 'Pressione e volume'), u: 'kPa', loop: true, fn: M => ({ x: [0], xr: [0, M.V1 * 1.12], xu: 'L', yr: [0, 1.08 * Math.max(...M.P)], s: [{ x: [...M.V], y: [...M.P], c: C.v }] }), dot: (M, t) => [val(M.V, t, M), val(M.P, t, M)], tex: tl('Vertical spark jump at TDC.', 'Salto verticale alla scintilla.') },
+    { t: tl('Temperature and entropy', 'Temperatura ed entropia'), u: 'K', loop: true, fn: M => ({ x: [0], xr: [0, M.dS * 1.15], xu: 'J/K', yr: [0, 1.1 * M.T3], s: [{ x: [...M.S], y: [...M.K], c: C.f }] }), dot: (M, t) => [val(M.S, t, M), val(M.K, t, M)], tex: tl('Heat enters over a range of T.', 'Il calore entra a T variabile.') },
+    { t: tl('Efficiency and compression', 'Rendimento e compressione'), u: '%', nofill: true, fn: (M, p) => { const x = range(2, 16, 120); return { x, xr: [2, 16], xu: '×', yr: [0, 100], s: [{ y: x.map(r => 100 * (1 - p.T / (p.T * r ** (M.ga - 1) + p.q * 1000 / cv(p.g)))), c: C.g, n: 'Carnot', dash: 1 }, { y: x.map(r => 100 * (1 - r ** (1 - M.ga))), c: C.h, n: 'Otto' }] }; }, dot: (M, t, p) => [p.r, 100 * M.eta], tex: R`$\eta_{\text{Otto}}=1-\dfrac{1}{r^{\gamma-1}}$` },
+    { t: tl('Temperature of the gas', 'Temperatura del gas'), u: 'K', c: C.w, get: M => M.K, tex: tl('Peak temperature after spark.', 'Picco di temperatura allo scoppio.') }
+  ],
+  budget: {
+    h: tl('Compression buys efficiency', 'La compressione compra rendimento'),
+    lead: tl(R`In the ideal Otto cycle, fuel heat cancels out of the efficiency: $\eta=1-r^{1-\gamma}$. Higher compression gives more work per joule of fuel, up to the point where petrol knocks.`, R`Nel ciclo Otto ideale il calore del carburante si semplifica nel rendimento: $\eta=1-r^{1-\gamma}$. Comprimere di più aumenta il lavoro per joule di benzina, finché non compare il battito in testa.`),
+    u: 'kJ', dp: 2, cols: [tl('Heat in', 'Calore'), tl('Work out', 'Lavoro')],
+    rows: [tl('compression', 'compressione'), tl('combustion', 'combustione'), tl('power stroke', 'espansione'), tl('exhaust', 'scarico')].map((n, i) => ({ n, c: [C.g, C.f, C.w, C.v][i], cells: M => M.legs[i] })),
+    big: { t: tl('Heat, work and internal energy, in kJ', 'Calore, lavoro ed energia interna, in kJ'), series: [{ n: tl('Heat', 'Calore'), c: C.f, get: M => M.Q }, { n: tl('Work', 'Lavoro'), c: C.w, get: M => M.W }, { n: tl('Internal energy', 'Energia interna'), c: C.h, get: M => M.U }] }
+  }
+};
+
+// 4. DIESEL CYCLE (compression-ignition engine)
+const diesel = {
+  name: tl('Diesel cycle', 'Ciclo Diesel'), yaw: -.3, pitch: .12,
+  params: [
+    pickOne('g', 'Gas', 'd', GAS),
+    slider('r', tl('Compression ratio', 'Rapporto di compressione'), 18, 10, 24, .5, '×'),
+    slider('c', tl('Cutoff ratio', 'Rapporto di iniezione'), 2.0, 1.2, 3.5, .1, '×'),
+    slider('T', tl('Intake temperature', 'Temp. di aspirazione'), 300, 250, 400, 10, 'K')
+  ],
+  solve(p) {
+    const c = cv(p.g), cp = c + Rg, ga = cp / c, T1 = p.T, V1 = Rg * T1 / 100, V2 = V1 / p.r, V3 = V2 * p.c;
+    const T2 = T1 * p.r ** (ga - 1), T3 = T2 * p.c, T4 = T1 * p.c ** ga;
+    const Qh = cp * (T3 - T2) / 1000, Qc = c * (T4 - T1) / 1000, Wn = Qh - Qc, dS = cp * Math.log(p.c);
+    const W01 = -c * (T2 - T1) / 1000, W12 = Rg * (T3 - T2) / 1000, W23 = c * (T3 - T4) / 1000;
+    const etaOf = (r, ro) => 1 - r ** (1 - ga) * (ro ** ga - 1) / (ga * (ro - 1));
+    const st = z => {
+      const i = Math.min(3, z | 0), f = z - i;
+      if (i === 0) { const V = V1 * (V2 / V1) ** f, K = T1 * (V1 / V) ** (ga - 1); return { V, K, S: 0, Q: 0, W: -c * (K - T1) / 1000 }; }
+      if (i === 1) { const V = mix(V2, V3, f), K = T2 * (V / V2); return { V, K, S: cp * Math.log(K / T2), Q: cp * (K - T2) / 1000, W: W01 + Rg * (K - T2) / 1000 }; }
+      if (i === 2) { const V = V3 * (V1 / V3) ** f, K = T3 * (V3 / V) ** (ga - 1); return { V, K, S: dS, Q: Qh, W: W01 + W12 + c * (T3 - K) / 1000 }; }
+      const K = mix(T4, T1, f);
+      return { V: V1, K, S: c * Math.log(K / T1), Q: Qh - c * (T4 - K) / 1000, W: Wn };
+    };
+    const M = sample(16, t => {
+      const y = Math.min(3.999999, t / 4), z = (y | 0) + smooth(y - (y | 0)), o = st(z);
+      return { ...o, P: Rg * o.K / o.V, U: c * (o.K - T1) / 1000 };
+    });
+    M.s = flown(M, M.K, [() => .5, i => .16 + .7 * (M.V[i] - V2) / (V1 - V2), () => .5], .45);
+    return Object.assign(M, {
+      ga, T1, T2, T3, T4, V1, V2, V3, dS, Qh, Qc, Wn,
+      eta: etaOf(p.r, p.c), etaO: 1 - p.r ** (1 - ga), etaC: 1 - T1 / T3, etaOf,
+      legs: [[0, W01], [Qh, W12], [0, W23], [-Qc, 0]]
+    });
+  },
+  check: M => checkCycle(M),
+  view: () => ({ a: [-.95, -.82, -.48], b: [1.02, 1.48, .48] }),
+  scene: G => crankEngine(G, 'diesel'),
+  flag: (M, t) => ({
+    at: [0, 1.38, 0],
+    t: [tl('adiabatic compression (air only)', 'compressione adiabatica (solo aria)'), tl('fuel injection: isobaric burning', 'iniezione: combustione isobara'), tl('adiabatic expansion', 'espansione adiabatica'), tl('isochoric exhaust', 'scarico isocoro')][Math.min(3, t / 4 | 0)]
+  }),
+  note: (M, p) => tl(`Compressing pure air ${num(p.r, 1)}× heats it to ${num(M.T2, 0)} K (${num(M.T2 - K0, 0)} °C), so injected fuel ignites on its own without a spark. Efficiency is ${num(M.eta * 100, 1)}%: lower than Otto at the same compression (${num(M.etaO * 100, 1)}%), but diesels run at much higher compression.`, `Comprimere aria pura di ${num(p.r, 1)}× la scalda fino a ${num(M.T2, 0)} K (${num(M.T2 - K0, 0)} °C): il gasolio iniettato si accende da solo senza candela. Il rendimento è ${num(M.eta * 100, 1)}%: inferiore all’Otto a pari r (${num(M.etaO * 100, 1)}%), ma i diesel lavorano a rapporti molto più alti.`),
+  charts: [
+    { t: tl('Pressure and volume', 'Pressione e volume'), u: 'kPa', loop: true, fn: M => ({ x: [0], xr: [0, M.V1 * 1.12], xu: 'L', yr: [0, 1.08 * Math.max(...M.P)], s: [{ x: [...M.V], y: [...M.P], c: C.v }] }), dot: (M, t) => [val(M.V, t, M), val(M.P, t, M)], tex: tl('Flat top: burning at constant p.', 'Tetto piatto: combustione isobara.') },
+    { t: tl('Temperature and entropy', 'Temperatura ed entropia'), u: 'K', loop: true, fn: M => ({ x: [0], xr: [0, M.dS * 1.15], xu: 'J/K', yr: [0, 1.1 * M.T3], s: [{ x: [...M.S], y: [...M.K], c: C.f }] }), dot: (M, t) => [val(M.S, t, M), val(M.K, t, M)], tex: tl('Isobaric top is gentler than isochoric.', 'L’isobara è meno ripida dell’isocora.') },
+    { t: tl('Diesel and Otto efficiency', 'Rendimento Diesel e Otto'), u: '%', nofill: true, fn: (M, p) => { const x = range(6, 24, 120); return { x, xr: [6, 24], xu: '×', yr: [0, 100], s: [{ y: x.map(r => 100 * (1 - r ** (1 - M.ga))), c: C.g, n: 'Otto', dash: 1 }, { y: x.map(r => 100 * M.etaOf(r, p.c)), c: C.h, n: 'Diesel' }] }; }, dot: (M, t, p) => [p.r, 100 * M.eta], tex: tl('Lower at equal r, higher in practice.', 'Minore a pari r, maggiore in pratica.') },
+    { t: tl('Temperature of the gas', 'Temperatura del gas'), u: 'K', c: C.w, get: M => M.K, tex: tl('Compression alone reaches auto-ignition.', 'La sola compressione basta ad accendere.') }
+  ],
+  budget: {
+    h: tl('Why a diesel needs no spark', 'Perché un diesel non ha candele'),
+    lead: tl(R`Compressing air alone avoids pre-ignition, allowing compression ratios of 16–22 instead of 8–11. Fuel burns as the piston already descends at constant pressure, with cutoff ratio $\rho=V_3/V_2$.`, R`Comprimere solo aria evita il battito in testa e permette rapporti di 16–22 invece di 8–11. Il carburante brucia mentre il pistone già scende a pressione costante, con rapporto di iniezione $\rho=V_3/V_2$.`),
+    u: 'kJ', dp: 2, cols: [tl('Heat in', 'Calore'), tl('Work out', 'Lavoro')],
+    rows: [tl('compression', 'compressione'), tl('injection (const. p)', 'iniezione (isobara)'), tl('expansion', 'espansione'), tl('exhaust', 'scarico')].map((n, i) => ({ n, c: [C.g, C.f, C.w, C.v][i], cells: M => M.legs[i] })),
+    big: { t: tl('Heat, work and internal energy, in kJ', 'Calore, lavoro ed energia interna, in kJ'), series: [{ n: tl('Heat', 'Calore'), c: C.f, get: M => M.Q }, { n: tl('Work', 'Lavoro'), c: C.w, get: M => M.W }, { n: tl('Internal energy', 'Energia interna'), c: C.h, get: M => M.U }] }
+  }
+};
+
+Lab({
+  id: 'engines', modes: [carnot, stirling, otto, diesel],
+  theory: [
+    { h: tl('Heat engine and cycle', 'Macchina termica e ciclo'), f: R`\oint dU=0\;\Rightarrow\;W=Q_h-Q_c`, p: tl('A heat engine runs a working fluid around a closed cycle so it can repeat forever. Because internal energy returns to its starting value after each turn, the net work produced equals the heat taken from the hot source minus the heat rejected to the cold sink.', 'Una macchina termica fa percorrere a un fluido un ciclo chiuso, così da potersi ripetere all’infinito. Poiché l’energia interna torna al valore iniziale dopo ogni giro, il lavoro netto prodotto è il calore assorbito dalla sorgente calda meno quello ceduto alla sorgente fredda.') },
+    { h: tl('Thermal efficiency', 'Rendimento termico'), f: R`\eta=\frac{W}{Q_h}=1-\frac{Q_c}{Q_h}<1`, p: tl('Efficiency is the share of supplied heat that becomes useful mechanical work. By the second law, some heat must always be rejected ($Q_c>0$), so $\\eta$ can never reach $100\\%$.', 'Il rendimento è la frazione del calore fornito che diventa lavoro meccanico utile. Per il secondo principio una parte del calore va sempre ceduta ($Q_c>0$), quindi $\\eta$ non può mai raggiungere il $100\\%$.') },
+    { h: tl('Carnot cycle', 'Ciclo di Carnot'), f: R`\eta_C=1-\frac{T_c}{T_h}`, p: tl('Two isotherms at $T_h$ and $T_c$ joined by two reversible adiabats. Every reversible engine operating between two fixed temperatures has this same efficiency, which is the upper bound for every real engine.', 'Due isoterme a $T_h$ e $T_c$ collegate da due adiabatiche reversibili. Ogni macchina reversibile tra due sole temperature ha questo stesso rendimento, che è il limite massimo per qualsiasi motore reale.'), why: [tl('Heat enters only on the hot isotherm and leaves only on the cold one.', 'Il calore entra solo nell’isoterma calda ed esce solo in quella fredda.'), R`=Q_h=nRT_h\ln\frac{V_2}{V_1},\qquad Q_c=nRT_c\ln\frac{V_3}{V_4}`, tl('Along the two adiabats $TV^{\\gamma-1}$ is constant, so the two volume ratios match.', 'Lungo le due adiabatiche $TV^{\\gamma-1}$ è costante, quindi i due rapporti di volume coincidono.'), R`=\left(\frac{V_3}{V_2}\right)^{\gamma-1}=\frac{T_h}{T_c}=\left(\frac{V_4}{V_1}\right)^{\gamma-1}\;\Rightarrow\;\frac{V_2}{V_1}=\frac{V_3}{V_4}\;\Rightarrow\;\eta_C=1-\frac{T_c}{T_h}`] },
+    { h: tl('Stirling cycle and regenerator', 'Ciclo di Stirling e rigeneratore'), f: R`\eta=\frac{R\,(T_h-T_c)\ln r}{RT_h\ln r+(1-\varepsilon)\,c_V(T_h-T_c)}`, p: tl('An external-combustion cycle made of two isotherms and two isochores. A regenerator (a porous metal mesh) stores the heat released during isochoric cooling and returns it during isochoric heating. With ideal regeneration ($\\varepsilon=1$), the Stirling cycle reaches the Carnot efficiency.', 'Un ciclo a combustione esterna formato da due isoterme e due isocore. Un rigeneratore (una matrice metallica porosa) accumula il calore ceduto nel raffreddamento isocoro e lo restituisce nel riscaldamento isocoro. Con rigenerazione ideale ($\\varepsilon=1$) il ciclo di Stirling raggiunge il rendimento di Carnot.'), why: [tl('Net work comes solely from the two isotherms, since isochores do zero work.', 'Il lavoro netto viene solo dalle due isoterme, perché le isocore non compiono lavoro.'), R`=W=nR\,(T_h-T_c)\ln r`, tl('The two isochores exchange $\\pm nc_V(T_h-T_c)$. If a fraction $\\varepsilon$ is recycled internally, only $(1-\\varepsilon)nc_V(T_h-T_c)$ is drawn from the hot source.', 'Le due isocore scambiano $\\pm nc_V(T_h-T_c)$. Se una frazione $\\varepsilon$ viene riciclata internamente, solo $(1-\\varepsilon)nc_V(T_h-T_c)$ viene prelevata dalla sorgente calda.'), R`=\varepsilon=1\;\Rightarrow\;Q_{h,\text{${tl('ext', 'est')}}}=nRT_h\ln r\;\Rightarrow\;\eta=1-\frac{T_c}{T_h}=\eta_C`] },
+    { h: tl('Otto cycle', 'Ciclo Otto'), f: R`\eta_{\text{Otto}}=1-\frac{1}{r^{\gamma-1}},\qquad r=\frac{V_1}{V_2}`, p: tl('The ideal model of a four-stroke petrol engine: adiabatic compression, rapid isochoric combustion triggered by a spark, adiabatic power stroke and isochoric exhaust. Efficiency rises with the compression ratio $r$.', 'Il modello ideale del motore a benzina a quattro tempi: compressione adiabatica, rapida combustione isocora innescata dalla candela, espansione adiabatica e scarico isocoro. Il rendimento cresce col rapporto di compressione $r$.'), why: [tl('Heat enters and leaves at constant volume, so $Q_h=nc_V(T_3-T_2)$ and $Q_c=nc_V(T_4-T_1)$.', 'Calore in ingresso e in uscita avvengono a volume costante: $Q_h=nc_V(T_3-T_2)$ e $Q_c=nc_V(T_4-T_1)$.'), R`=\eta=1-\frac{T_4-T_1}{T_3-T_2}`, tl('Use the adiabatic relations $T_2=T_1r^{\\gamma-1}$ and $T_3=T_4r^{\\gamma-1}$.', 'Si usano le relazioni adiabatiche $T_2=T_1r^{\\gamma-1}$ e $T_3=T_4r^{\\gamma-1}$.'), R`=\frac{T_4-T_1}{T_3-T_2}=\frac{T_4-T_1}{r^{\gamma-1}(T_4-T_1)}=r^{1-\gamma}`] },
+    { h: tl('Diesel cycle', 'Ciclo Diesel'), f: R`\eta_{\text{Diesel}}=1-\frac{1}{r^{\gamma-1}}\,\frac{\rho^\gamma-1}{\gamma\,(\rho-1)},\qquad \rho=\frac{V_3}{V_2}`, p: tl('Combustion happens at constant pressure as fuel is injected into hot compressed air, eliminating the spark plug. Because the cutoff factor $(\\rho^\\gamma-1)/[\\gamma(\\rho-1)]$ is always greater than 1, Diesel is less efficient than Otto at the same $r$, but it achieves higher efficiency in practice by running at much higher $r$.', 'La combustione avviene a pressione costante mentre il carburante viene iniettato nell’aria compressa e rovente, eliminando la candela. Poiché il fattore $(\\rho^\\gamma-1)/[\\gamma(\\rho-1)]$ è sempre maggiore di 1, il ciclo Diesel rende meno dell’Otto a pari $r$, ma in pratica lo supera usando rapporti $r$ molto più alti.'), why: [tl('Heat enters at constant pressure ($c_p$) and leaves at constant volume ($c_V$).', 'Il calore entra a pressione costante ($c_p$) ed esce a volume costante ($c_V$).'), R`=\eta=1-\frac{c_V(T_4-T_1)}{c_p(T_3-T_2)}=1-\frac{1}{\gamma}\,\frac{T_4-T_1}{T_3-T_2}`, tl('Express $T_2, T_3, T_4$ in terms of $T_1, r$ and $\\rho=V_3/V_2$.', 'Si esprimono $T_2, T_3, T_4$ in funzione di $T_1, r$ e $\\rho=V_3/V_2$.'), R`=T_2=T_1r^{\gamma-1},\quad T_3=\rho T_2,\quad T_4=T_1\rho^\gamma`] },
+    { h: tl('Area on p–V and T–S diagrams', 'Aree nei diagrammi p–V e T–S'), f: R`W=\oint p\,dV=\oint T\,dS`, p: tl('Clockwise loops produce net work; anticlockwise loops consume work (refrigerators and heat pumps). For a reversible cycle, the enclosed area on the $p$–$V$ plane equals the enclosed area on the $T$–$S$ plane.', 'I cicli percorsi in senso orario producono lavoro netto; quelli in senso antiorario consumano lavoro (frigoriferi e pompe di calore). Per un ciclo reversibile, l’area racchiusa nel piano $p$–$V$ coincide con quella nel piano $T$–$S$.') },
+    { h: tl('Why real engines fall short', 'Perché i motori reali rendono meno'), f: R`\eta_{${tl('real', 'reale')}}<\eta_{${tl('ideal', 'ideale')}}\le\eta_C`, p: tl('Real cycles lose efficiency to friction, heat leaks through cylinder walls, finite combustion time, pumping work of intake and exhaust valves, and imperfect regeneration. Car engines reach roughly 30–40%, marine diesels over 50%.', 'I cicli reali perdono rendimento per attrito, dispersioni attraverso le pareti, tempi finiti di combustione, lavoro di aspirazione e scarico, e rigenerazione imperfetta. I motori d’auto arrivano a circa 30–40%, i grandi diesel navali oltre il 50%.') }
+  ],
+  quiz: [
+    { q: tl('In a Carnot engine between 700 K and 300 K, you replace helium with nitrogen. What happens to the efficiency?', 'In un motore di Carnot tra 700 K e 300 K sostituisci l’elio con l’azoto. Che cosa succede al rendimento?'), o: [tl('It rises', 'Aumenta'), tl('It stays the same', 'Resta uguale'), tl('It drops', 'Diminuisce')], a: 1, m: 0, p: { g: 'd', H: 700, L: 300 }, say: M => tl(`Still <b>${num(M.eta * 100, 1)}%</b>. Carnot’s theorem depends only on the two temperatures, never on the working gas.`, `Sempre <b>${num(M.eta * 100, 1)}%</b>. Il teorema di Carnot dipende solo dalle due temperature, mai dal gas scelto.`) },
+    { q: tl('You remove the regenerator (0%) from an ideal Stirling engine. How does its efficiency compare with Carnot?', 'Togli il rigeneratore (0%) da un motore di Stirling ideale. Com’è il suo rendimento rispetto a Carnot?'), o: [tl('Lower than Carnot', 'Minore di Carnot'), tl('Equal to Carnot', 'Uguale a Carnot'), tl('Higher than Carnot', 'Maggiore di Carnot')], a: 0, m: 1, p: { e: 0, H: 700, L: 300 }, say: M => tl(`Without regeneration, the hot source must also pay for isochoric heating, cutting efficiency to <b>${num(M.eta * 100, 1)}%</b> versus ${num(M.etaC * 100, 1)}% for Carnot.`, `Senza rigenerazione la sorgente calda deve pagare anche il riscaldamento isocoro, scendendo al <b>${num(M.eta * 100, 1)}%</b> contro il ${num(M.etaC * 100, 1)}% di Carnot.`) },
+    { q: tl('With a 100% ideal regenerator between 800 K and 300 K, what is the Stirling efficiency?', 'Con un rigeneratore ideale al 100% tra 800 K e 300 K, qual è il rendimento di Stirling?'), o: [tl('Lower than Carnot', 'Minore di Carnot'), tl('Equal to Carnot (62.5%)', 'Uguale a Carnot (62,5%)'), tl('100%', '100%')], a: 1, m: 1, p: { e: 100, H: 800, L: 300 }, say: M => tl(`All external heat enters at ${num(M.H, 0)} K and leaves at ${num(M.L, 0)} K, so it matches Carnot: <b>${num(M.eta * 100, 1)}%</b>.`, `Tutto il calore esterno entra a ${num(M.H, 0)} K ed esce a ${num(M.L, 0)} K, quindi eguaglia Carnot: <b>${num(M.eta * 100, 1)}%</b>.`) },
+    { q: tl('In an ideal Otto engine, you double the combustion heat while keeping the compression ratio fixed. The efficiency…', 'In un ciclo Otto ideale raddoppi il calore di combustione tenendo fisso il rapporto di compressione. Il rendimento…'), o: [tl('doubles', 'raddoppia'), tl('stays the same', 'resta uguale'), tl('drops', 'diminuisce')], a: 1, m: 2, p: { r: 9, q: 50 }, say: M => tl(`Work and heat both double, so their ratio stays <b>${num(M.eta * 100, 1)}%</b>. Only $r$ and $\\gamma$ enter $\\eta_{\\text{Otto}}$.`, `Lavoro e calore raddoppiano entrambi, quindi il rapporto resta <b>${num(M.eta * 100, 1)}%</b>. In $\\eta_{\\text{Otto}}$ entrano solo $r$ e $\\gamma$.`) },
+    { q: tl('At the exact same compression ratio r = 12, which ideal cycle has the higher efficiency?', 'Allo stesso identico rapporto di compressione r = 12, quale ciclo ideale ha rendimento maggiore?'), o: ['Otto', 'Diesel', tl('The same', 'Uguale')], a: 0, m: 3, p: { r: 12, c: 2.2 }, say: M => tl(`Otto reaches <b>${num(M.etaO * 100, 1)}%</b> versus <b>${num(M.eta * 100, 1)}%</b> for Diesel, because Otto adds all its heat at minimum volume. Real diesels win by running at much higher $r$.`, `Otto arriva a <b>${num(M.etaO * 100, 1)}%</b> contro <b>${num(M.eta * 100, 1)}%</b> del Diesel, perché Otto cede tutto il calore al volume minimo. I diesel reali vincono usando $r$ molto più alti.`) },
+    { q: tl('Why does a diesel engine need no spark plug?', 'Perché un motore diesel non ha bisogno di candele?'), o: [tl('Diesel fuel burns at room temperature', 'Il gasolio brucia a temperatura ambiente'), tl('Adiabatic compression heats the air enough to ignite the fuel', 'La compressione adiabatica scalda l’aria abbastanza da accendere il carburante'), tl('It uses an electric heater inside the piston', 'Usa una resistenza nel pistone')], a: 1, m: 3, p: { r: 18, T: 300 }, say: M => tl(`Compressing air 18× adiabatically raises it to <b>${num(M.T2, 0)} K</b> (${num(M.T2 - K0, 0)} °C), well above diesel’s auto-ignition temperature.`, `Comprimere l’aria adiabaticamente di 18× la porta a <b>${num(M.T2, 0)} K</b> (${num(M.T2 - K0, 0)} °C), ben oltre la temperatura di autoaccensione del gasolio.`) }
+  ],
+  fine: tl('Every cycle uses one mole of an ideal gas with constant specific heats and reversible strokes; real engines suffer from friction, heat leaks and finite valve timing. In the Carnot cylinder the piston height uses a logarithmic scale so every stroke stays clearly visible even at large volume ratios.', 'Ogni ciclo usa una mole di gas ideale con calori specifici costanti e trasformazioni reversibili; i motori reali risentono di attrito, dispersioni termiche e tempi di valvola finiti. Nel cilindro di Carnot l’altezza del pistone usa una scala logaritmica così da rendere ben visibile ogni fase anche con rapporti di volume grandi.')
+});
+</script>
+</body>
+</html>

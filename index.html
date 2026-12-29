@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Physics lab</title>
+<meta name="claude:search" content="A home menu for 24 interactive physics pages in English and Italian: nine on mechanics, six on thermodynamics and nine on electromagnetism, from electrostatics, dielectrics and circuits to magnetism, induction, waves and Maxwell’s equations. Each opens 3D simulations with live charts, formulas with derivations and predict-then-check questions; the electromagnetism pages add numeric exercises. Also a virtual physics lab or laboratorio di fisica.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=STIX+Two+Text:ital@0;1&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="lab.css">
+<style>
+#menu{padding-block:clamp(28px,4vw,56px) 56px}
+#menu h1{font-size:clamp(36px,5vw,52px);font-weight:500;letter-spacing:-.01em}
+#top{display:flex;gap:16px 32px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+#menu>p{color:var(--soft);font-size:17px;max-width:62ch;margin:12px 0 clamp(24px,3vw,40px)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(28px,3.4vw,48px) clamp(16px,2.6vw,40px)}
+.grid a{display:block;color:inherit;text-decoration:none;border-radius:14px}
+.grid canvas{display:block;width:100%;aspect-ratio:16/9;background:radial-gradient(ellipse 75% 85% at 50% 58%,#171d23,#0a0c0e 78%);border-radius:14px;transition:transform .35s cubic-bezier(.2,.7,.3,1),box-shadow .35s}
+#menu>h2{margin:clamp(40px,5vw,72px) 0 8px}#menu>h2:first-of-type{margin-top:0}#menu>h2+p{color:var(--soft);margin-bottom:22px}
+.grid a:hover canvas,.grid a:focus-visible canvas{transform:translateY(-4px) scale(1.012);box-shadow:0 18px 40px -18px rgb(80 150 230/.5),0 0 0 1px #2c343b}
+@media(prefers-reduced-motion:no-preference){.grid a{animation:up .5s cubic-bezier(.2,.7,.3,1) backwards;animation-delay:calc(var(--i)*45ms)}#view iframe{animation:up .4s cubic-bezier(.2,.7,.3,1)}}
+.grid h2{font-size:21px;font-weight:600;margin-top:14px}
+.grid a:hover h2{text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px}
+.grid p{color:var(--soft);margin-top:4px;text-wrap:pretty}
+.grid .m{margin-top:8px;min-height:44px;display:flex;align-items:center;overflow:hidden}
+#view{position:fixed;inset:0;background:#000;left:0;right:0;bottom:0;display:block}
+#view iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+#view p{position:absolute;inset:40% 16px auto;text-align:center;color:var(--soft)}
+#view p a{color:var(--ink)}
+body.open{overflow:hidden;height:100vh}
+@media(max-width:900px){.grid h2{font-size:18px}.grid p{font-size:15px}}
+@media(max-width:620px){.grid{grid-template-columns:minmax(0,1fr);gap:22px}.grid a{display:grid;grid-template-columns:128px minmax(0,1fr);column-gap:16px;align-items:center}.grid canvas{aspect-ratio:1}.grid h2{margin-top:0}.grid .m{min-height:36px;font-size:14px}}
+</style>
+</head>
+<body>
+<main class="w" id="menu">
+  <div id="top"><h1 id="t1"></h1><div id="sw"></div></div>
+  <p id="t2"></p>
+  <h2 id="hm"></h2><p id="pm"></p>
+  <div class="grid" id="gm"></div>
+  <h2 id="ht"></h2><p id="pt"></p>
+  <div class="grid" id="gt"></div>
+  <h2 id="he"></h2><p id="pe"></p>
+  <div class="grid" id="ge"></div>
+</main>
+<div id="view" hidden><p></p></div>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="topics.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id), { sin, cos, PI, hypot, abs, atan2 } = Math;
+const V = '#338ced', F = '#e76624', H = '#00a888', W = '#d5dade', D = '#3b4249';
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const tex = s => { try { return katex.renderToString(s, { throwOnError: false }); } catch { return ''; } };
+let tiles = [], open = false, still = false;
+function menu() { // write the whole menu in the current language
+  document.documentElement.lang = LANG; $('sw').innerHTML = SWITCH(); $('t1').textContent = tl('Physics lab', 'Laboratorio di fisica');
+  $('t2').textContent = tl('Experiments you can drag, charts that answer straight away, and the theorems behind them.', 'Esperimenti da trascinare, grafici che rispondono subito e i teoremi che li spiegano.');
+  $('hm').textContent = tl('Mechanics', 'Meccanica'); $('pm').textContent = tl('How things move, collide, spin, bend and flow.', 'Come le cose si muovono, si urtano, ruotano, si piegano e scorrono.');
+  $('ht').textContent = tl('Thermodynamics', 'Termodinamica'); $('pt').textContent = tl('Heat, temperature, and why some things never run backwards.', 'Calore, temperatura, e perché certe cose non tornano mai indietro.');
+  $('he').textContent = tl('Electromagnetism', 'Elettromagnetismo'); $('pe').textContent = tl('Charges, currents, magnets and light, up to Maxwell’s equations. With exercises.', 'Cariche, correnti, magneti e luce, fino alle equazioni di Maxwell. Con esercizi.');
+  for (const g of ['m', 't', 'e']) $('g' + g).innerHTML = TOPICS.filter(t => t.g === g).map((t, i) => `<a href="#${t.id}" style="--i:${i}"><canvas aria-hidden="true" data-id="${t.id}"></canvas><div><h2>${t.n}</h2><p>${t.d}</p><div class="m">${tex(t.f)}</div></div></a>`).join('');
+  eye.disconnect(); tiles = [...document.querySelectorAll('.grid canvas')].map(e => ({ e, x: e.getContext('2d'), f: DRAW[e.dataset.id], on: true })); tiles.forEach(t => eye.observe(t.e)); still = false;
+}
+
+/* small drawings: origin in the middle, the picture is about 150 wide and 90 high, y points up */
+let c;
+const line = (p, col, w = 1.6) => { c.beginPath(); p.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])); c.strokeStyle = col; c.lineWidth = w; c.stroke(); };
+const ball = (x, y, r, col, glow = .3) => { // a lit ball with a soft halo
+  if (glow && r > 2.5) { const g = c.createRadialGradient(x, y, r * .8, x, y, r * 2.8); g.addColorStop(0, col); g.addColorStop(1, 'transparent'); c.globalAlpha = glow; c.fillStyle = g; c.beginPath(); c.arc(x, y, r * 2.8, 0, 2 * PI); c.fill(); c.globalAlpha = 1; }
+  c.beginPath(); c.arc(x, y, r, 0, 2 * PI); c.fillStyle = col; c.fill(); const g = c.createRadialGradient(x - r * .35, y + r * .4, 0, x, y, r * 1.05); g.addColorStop(0, 'rgba(255,255,255,.5)'); g.addColorStop(.45, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.5)'); c.fillStyle = g; c.fill();
+};
+const comet = (f, u, len, col, w = 2) => { for (let i = 0; i < 26; i++) { const a = u - len * (1 - i / 26), b = u - len * (1 - (i + 1.3) / 26); if (b < 0) continue; c.globalAlpha = (i / 26) ** 1.4; line([f(Math.max(0, a)), f(b)], col, w * (.4 + .6 * i / 26)); } c.globalAlpha = 1; };
+const heat = k => { k = Math.min(1, Math.max(0, k)); const A = [47, 134, 238], B = [207, 216, 224], E = [240, 106, 36], m = (p, q, t) => p.map((v, i) => Math.round(v + (q[i] - v) * t)); return `rgb(${k < .5 ? m(A, B, k * 2) : m(B, E, k * 2 - 1)})`; };
+const tri = x => { x = ((x % 2) + 2) % 2; return x < 1 ? x : 2 - x; }, rnd = (i, k) => { const s = sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); };
+const gas = (n, x0, x1, y0, y1, s, k, r = 2.5) => { for (let i = 0; i < n; i++) { const vx = .35 + rnd(i, 1), vy = .35 + rnd(i, 2); ball(x0 + r + (x1 - x0 - 2 * r) * tri(rnd(i, 3) * 2 + vx * s * 50 / (x1 - x0)), y0 + r + (y1 - y0 - 2 * r) * tri(rnd(i, 4) * 2 + vy * s * 50 / (y1 - y0)), r, heat(k + .25 * (vx + vy - 1.7)), .18); } };
+const box = (x0, y0, x1, y1, col, r = 3) => { c.beginPath(); c.roundRect(x0, y0, x1 - x0, y1 - y0, r); c.fillStyle = col; c.fill(); };
+const ring = (x, y, r, col, w = 1.2) => { c.beginPath(); c.arc(x, y, r, 0, 2 * PI); c.strokeStyle = col; c.lineWidth = w; c.stroke(); };
+const arrow = (x, y, dx, dy, col) => { const l = hypot(dx, dy); if (l < 3) return; const a = atan2(dy, dx), h = Math.min(5.5, l * .5); line([[x, y], [x + dx - h * .7 * cos(a), y + dy - h * .7 * sin(a)]], col, 2); c.beginPath(); for (const [r, b] of [[0, 0], [h, 2.7], [h, -2.7]]) c.lineTo(x + dx + r * cos(a + b), y + dy + r * sin(a + b)); c.fillStyle = col; c.fill(); };
+const pts = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
+const loop = (t, s) => t / s % 1;
+const E = '#fbb315', along = (p, u) => { const i = Math.min(p.length - 2, Math.floor(u * (p.length - 1))), k = u * (p.length - 1) - i; return [p[i][0] + (p[i + 1][0] - p[i][0]) * k, p[i][1] + (p[i + 1][1] - p[i][1]) * k]; };
+const oval = (x, y, a, b) => pts(40, k => [x + a * cos(k * 2 * PI), y + b * sin(k * 2 * PI)]);
+let dip; const dipole = () => dip ||= Array.from({ length: 12 }, (_, i) => { let q = [-30 + 8 * cos(i * PI / 6 + .26), 8 * sin(i * PI / 6 + .26)]; const o = [q]; for (let k = 0; k < 260; k++) { const a = [q[0] + 30, q[1]], b = [q[0] - 30, q[1]], r = hypot(...a) ** 3, s = hypot(...b) ** 3, f = [a[0] / r - b[0] / s, a[1] / r - b[1] / s], l = hypot(...f); q = [q[0] + f[0] / l, q[1] + f[1] / l]; o.push(q); if (hypot(q[0] - 30, q[1]) < 8 || abs(q[0]) > 84 || abs(q[1]) > 52) break; } return o; });
+const DRAW = {
+  kinematics(t) { const f = u => [-62 + 124 * u, -32 + 268 * u * (1 - u)], u = loop(t, 3.2), p = f(u), vy = 268 * (1 - 2 * u), l = hypot(124, vy), T = [124 / l, vy / l]; line(pts(50, f), D); comet(f, u, .6, W); arrow(...p, T[0] * l * .13, T[1] * l * .13, V); const at = -T[1] * 20, n = [T[1], -T[0]]; arrow(...p, T[0] * at, T[1] * at, F); arrow(...p, n[0] * T[0] * 20, n[1] * T[0] * 20, H); ball(...p, 4, W); },
+  dynamics(t) { const a = .45, X = [cos(a), sin(a)], Y = [-sin(a), cos(a)], u = loop(t, 4), s = u < .4 ? 1 - (1 - u / .4) ** 2 : 1 - ((u - .4) / .6) ** 2, q = -34 + 62 * s, b = [q * X[0] + 9 * Y[0], q * X[1] + 9 * Y[1] - 4], w = k => [k * X[0], k * X[1] - 4]; line([w(-68), w(68)], D, 4); c.save(); c.translate(...b); c.rotate(a); c.fillStyle = W; c.fillRect(-10, -8, 20, 16); c.restore(); arrow(...b, 0, -26, H); arrow(...b, Y[0] * 23, Y[1] * 23, W); const d = u < .4 ? -14 : 14; arrow(b[0], b[1], X[0] * d, X[1] * d, F); },
+  relative(t) { const w = 1.1, R = 38, T = 2.6, u = loop(t, T + .5) * (T + .5), k = Math.min(u, T), f = s => [-R + 2 * R * s / T, 0], r = (p, a) => [p[0] * cos(a) - p[1] * sin(a), p[0] * sin(a) + p[1] * cos(a)]; ring(0, 0, R, D, 1.6); ring(0, 0, R / 2, '#23282d'); for (let i = 0; i < 6; i++) line([[0, 0], r([R, 0], w * k + i * PI / 3)], i ? '#23282d' : H, 1.2); line(pts(50, q => r(f(q * k), w * (k - q * k))), F, 2); line([f(0), f(k)], W, 1.4); ball(...f(k), 4, W); },
+  systems(t) { const f = u => [-60 + 120 * u, -30 + 230 * u * (1 - u)], u = loop(t, 3.4), p = f(u), a = t * 3.2, d = 21 + 4 * sin(t * 9), A = [p[0] - d * .3 * cos(a), p[1] - d * .3 * sin(a)], B = [p[0] + d * .8 * cos(a), p[1] + d * .8 * sin(a)], n = [-sin(a), cos(a)]; line(pts(50, f), D); comet(f, u, .5, W); line(pts(24, k => { const s = k > .1 && k < .9 ? (Math.round(k * 24) % 2 ? 3 : -3) : 0; return [A[0] + (B[0] - A[0]) * k + n[0] * s, A[1] + (B[1] - A[1]) * k + n[1] * s]; }), '#a3abb3', 1.2); ball(...A, 8, V); ball(...B, 5, F); ball(...p, 2.4, '#fff'); },
+  collisions(t) { const u = loop(t, 3) * 3 - 1.2, v = 46, n = [cos(-.6), sin(-.6)], r = 8, c1 = [-2 * r * n[0], -2 * r * n[1]], vn = v * n[0], A = u < 0 ? [v, 0] : [v - vn * n[0], -vn * n[1]], B = u < 0 ? [0, 0] : [vn * n[0], vn * n[1]], P = [c1[0] + A[0] * u, c1[1] + A[1] * u], Q = [B[0] * u, B[1] * u]; line([[c1[0] - v * 1.2, c1[1]], u < 0 ? P : c1], '#1c4d80'); if (u > 0) { line([c1, P], '#1c4d80'); line([[0, 0], Q], '#803913'); if (u < .35) { const g = u / .35; c.globalAlpha = 1 - g; ring(c1[0] / 2, c1[1] / 2, 4 + 20 * g, '#fff', 2.4 * (1 - g) + .2); c.globalAlpha = 1; } } ball(...P, r, V); ball(...Q, r, F); arrow(...P, A[0] * .5, A[1] * .5, W); arrow(...Q, B[0] * .5, B[1] * .5, W); },
+  gravity(t) { const a = 56, e = .55, b = a * Math.sqrt(1 - e * e), at = m => { let E = m; for (let i = 0; i < 8; i++) E -= (E - e * sin(E) - m) / (1 - e * cos(E)); return [a * cos(E), b * sin(E) * .82]; }, m = t * 1.1, S = [a * e, 0], p = at(m), wedge = (x, y, o) => { c.beginPath(); c.moveTo(...S); pts(20, k => at(x + (y - x) * k)).forEach(q => c.lineTo(...q)); c.closePath(); c.globalAlpha = o; c.fillStyle = H; c.fill(); c.globalAlpha = 1; }; wedge(-.3, .3, .3); wedge(PI - .3, PI + .3, .3); wedge(m - .6, m, .6); for (let i = 0; i < 40; i++) { c.globalAlpha = .15 + .5 * rnd(i, 7); ball(-78 + 156 * rnd(i, 5), -44 + 88 * rnd(i, 6), .4 + .5 * rnd(i, 8), W, 0); } c.globalAlpha = 1; line(pts(80, k => at(k * 2 * PI)), D); for (let i = 0; i < 24; i++) { c.globalAlpha = (i / 24) ** 1.5; line([at(m - .9 + .9 * i / 24), at(m - .9 + .9 * (i + 1.2) / 24)], W, 2); } c.globalAlpha = 1; ball(...S, 10, V, .5); ball(...p, 3.6, W); const d = [S[0] - p[0], S[1] - p[1]], l = hypot(...d); arrow(...p, d[0] / l * Math.min(24, 700 / l), d[1] / l * Math.min(24, 700 / l), F); },
+  rigid(t) { const a = -.28, u = loop(t, 3), s = 104 * u * u, X = [cos(a), sin(a)], o = [-52 * X[0], -52 * X[1] - 14]; line([[o[0] - 12 * X[0], o[1] - 12 * X[1]], [o[0] + 118 * X[0], o[1] + 118 * X[1]]], D, 3); const r = 17, p = [o[0] + s * X[0] - r * sin(a), o[1] + s * X[1] + r * cos(a) + 1.5], q = -s / r; ring(...p, r, F, 4); for (let i = 0; i < 3; i++) line([[p[0] + r * cos(q + i * PI / 3), p[1] + r * sin(q + i * PI / 3)], [p[0] - r * cos(q + i * PI / 3), p[1] - r * sin(q + i * PI / 3)]], '#803913', 1.4); ball(p[0] + r * cos(q), p[1] + r * sin(q), 3, W); arrow(...p, X[0] * (8 + 30 * u), X[1] * (8 + 30 * u), V); },
+  elastic(t) { const d = 17 * (1 - cos(t * 1.6)), y = x => 10 - d * x * x * (3 - x) / 2, h = 7, X = x => -52 + 108 * x; for (let i = 0; i < 40; i++) { const x = i / 40, z = x + 1.4 / 40, k = (1 - x) * d / 34; for (const [s, col] of [[1, F], [-1, V]]) { c.beginPath(); c.moveTo(X(x), y(x)); c.lineTo(X(z), y(z)); c.lineTo(X(z), y(z) + s * h); c.lineTo(X(x), y(x) + s * h); c.fillStyle = '#a3abb3'; c.fill(); c.globalAlpha = Math.min(1, k * 1.1); c.fillStyle = col; c.fill(); c.globalAlpha = 1; } } c.fillStyle = D; c.fillRect(-64, -26, 12, 72); arrow(X(1), y(1) - h, 0, -d * .7, H); },
+  fluids(t) { const r = x => 21 - 12.5 * Math.exp(-((x / 24) ** 2)); for (const s of [1, -1]) line(pts(60, k => [-72 + 144 * k, s * r(-72 + 144 * k)]), '#a3abb3', 2); const N = 240, cum = [0]; for (let i = 1; i <= N; i++) cum.push(cum[i - 1] + r(-72 + 144 * i / N) ** 2); const tot = cum[N]; for (let i = 0; i < 26; i++) { const g = ((i * .7549 + t * .16) % 1) * tot; let j = 1; while (j < N && cum[j] < g) j++; const x = -72 + 144 * j / N, y = ((i * .5698) % 1 - .5) * 1.6 * r(x), v = 441 / r(x) ** 2; if (abs(x) < 68) arrow(x, y, 4 + 3.6 * v, 0, v > 2.6 ? '#e6f3ff' : V); } },
+  zeroth(t) { const u = loop(t, 6) * 6, k = Math.exp(-Math.max(0, u - .8) * .9), gap = u < .8 ? 10 * (1 - u / .8) ** 2 : 0, a = .5 + .5 * k, b = .5 - .5 * k; for (const [x, h, d] of [[-52 - gap, a, 0], [4 + gap, b, 40]]) { box(x, -26, x + 48, 26, '#12171b', 5); for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) { const q = d + i * 5 + j, w = .4 + 2 * h; ball(x + 7 + i * 8.5 + w * sin(t * 13 + q * 2.4), -18 + j * 9 + w * cos(t * 15 + q * 1.7), 2.7, heat(h), .15); } } if (u > .8) for (let i = 0; i < 7; i++) { const f = (t * .8 + i / 7) % 1; c.globalAlpha = k * sin(f * PI); ball(-14 + 28 * f, -18 + 6 * i, 1.7, F, .6); c.globalAlpha = 1; } },
+  temperature(t) { const k = .5 - .5 * cos(t * .8), y = -22 + 50 * k; gas(16, -66, -4, -34, 34, t * 1.05 - .55 * sin(t * .8), k * .9 + .05, 2.8); line([[-66, 34], [-66, -34], [-4, -34], [-4, 34], [-66, 34]], D, 1.4); box(27, -24, 37, 38, '#1b2126', 5); box(29.5, -26, 34.5, y, heat(k), 2.5); ball(32, -30, 9, heat(k), .5); for (let i = 0; i < 6; i++) line([[42, -20 + i * 10], [i % 2 ? 46 : 50, -20 + i * 10]], '#77818a', 1.2); },
+  gases(t) { const k = .5 - .5 * cos(t * .9), h = 58 - 34 * k; gas(22, -30, 30, -36, -36 + h, t * .9, .45, 2.8); line([[-31, 36], [-31, -37], [31, -37], [31, 36]], '#59626a', 1.8); box(-30, -36 + h, 30, -30 + h, '#aeb7bf', 1.5); box(-3, -30 + h, 3, 44, '#77818a', 0); arrow(-48, -36 + h + 14, 0, -8 - 16 * k, V); for (const y of [0, 1, 2]) arrow(31, -30 + y * h * .3, 8 + 16 * k, 0, F); },
+  first(t) { const u = loop(t, 5), k = u < .7 ? u / .7 : 1 - (u - .7) / .3, e = k * k * (3 - 2 * k), h = 26 + 30 * e, on = u < .7; for (let i = 0; i < 5; i++) { const f = .6 + .4 * sin(t * 11 + i * 2); c.globalAlpha = on ? .9 : .12; c.beginPath(); c.moveTo(-24 + i * 12 - 4, -44); c.quadraticCurveTo(-24 + i * 12 - 3, -38, -24 + i * 12, -44 + 11 * f); c.quadraticCurveTo(-24 + i * 12 + 3, -38, -24 + i * 12 + 4, -44); c.fillStyle = i % 2 ? '#fbb315' : F; c.fill(); c.globalAlpha = 1; } gas(20, -30, 30, -30, -30 + h, t * 1.2, .35 + .5 * e, 2.7); line([[-31, 38], [-31, -31], [31, -31], [31, 38]], '#59626a', 1.8); box(-30, -30 + h, 30, -24 + h, '#aeb7bf', 1.5); box(-12, -24 + h, 12, -12 + h, V, 2); arrow(46, -30 + h - 12, 0, on ? 18 : -14, H); },
+  second(t) { const a = Math.min(1, loop(t, 7) * 1.25), e = 1 - (1 - a) ** 2; for (let i = 0; i < 34; i++) { const L = -62 + 58 * tri(rnd(i, 1) * 2 + t * (.25 + .35 * rnd(i, 5))), R = -62 + 124 * tri(rnd(i, 3) * 2 + t * (.12 + .2 * rnd(i, 5))), w = Math.min(1, Math.max(0, e * 1.6 - rnd(i, 2) * .6)); ball(L + (R - L) * w, -30 + 60 * tri(rnd(i, 4) * 2 + t * (.2 + .4 * rnd(i, 6))), 2.7, i % 2 ? F : V, .2); } line([[-66, 34], [66, 34], [66, -34], [-66, -34], [-66, 34]], '#59626a', 1.8); line([[0, 34], [0, 34 - 30 * (1 - Math.min(1, a * 4))]], W, 2); line([[0, -34], [0, -34 + 30 * (1 - Math.min(1, a * 4))]], W, 2); },
+  engines(t) { const u = loop(t, 4.8) * 4, leg = u | 0, f = u - leg, s = f * f * (3 - 2 * f), x = 1.75, kc = x ** -.67, pv = (v, k) => [-66 + (v - 1) * 18, -34 + k * 72 / v], L0 = pts(16, k => pv(1.2 + 1.2 * k, 1)), L1 = pts(16, k => { const v = 2.4 + 1.8 * k; return pv(v, (2.4 / v) ** .67); }), L2 = pts(16, k => pv(4.2 - 2.1 * k, kc)), L3 = pts(16, k => { const v = 2.1 - .9 * k; return pv(v, kc * (2.1 / v) ** .67); }), all = [...L0, ...L1, ...L2, ...L3]; line([[-66, 34], [-66, -34], [-2, -34]], D, 1.3); c.beginPath(); all.forEach((q, i) => i ? c.lineTo(...q) : c.moveTo(...q)); c.closePath(); c.globalAlpha = .16; c.fillStyle = H; c.fill(); c.globalAlpha = 1; line(L0, F, 2); line(L1, W, 1.5); line(L2, V, 2); line(L3, W, 1.5); const cur = [L0, L1, L2, L3][leg]; ball(...along(cur, s), 3.3, W, .5); const vn = leg === 0 ? 1.2 + 1.2 * s : leg === 1 ? 2.4 + 1.8 * s : leg === 2 ? 4.2 - 2.1 * s : 2.1 - .9 * s, kn = leg === 0 ? .95 : leg === 1 ? .95 - .85 * s : leg === 2 ? .1 : .1 + .85 * s, g = (vn - 1.2) / 3, h = 10 + g * 22, px = 38, cy = -19, rc = 11, ang = PI / 2 - (leg < 2 ? PI * g : PI * (2 - g)); ring(px, cy, 16, '#aeb7bf', 2.6); for (let i = 0; i < 3; i++) line([[px + 15 * cos(ang + i * PI / 3), cy + 15 * sin(ang + i * PI / 3)], [px - 15 * cos(ang + i * PI / 3), cy - 15 * sin(ang + i * PI / 3)]], '#59626a', 1.4); gas(12, px - 18, px + 18, 36 - h, 36, t * 1.1, kn, 2.3); line([[px - 19, 3], [px - 19, 37], [px + 19, 37], [px + 19, 3]], '#59626a', 1.8); box(px - 18, 31 - h, px + 18, 36 - h, '#aeb7bf', 1.5); const pin = [px + rc * cos(ang), cy + rc * sin(ang)]; line([[px, 31 - h], pin], '#cfd6dc', 2.2); ball(...pin, 2.4, F, .3); },
+  electro1(t) { dipole().forEach((p, i) => { line(p, '#6b4d10', 1.3); const n = Math.max(1, Math.round(p.length / 45)); for (let k = 0; k < n; k++) { const u = (t * 14 / p.length + (k + rnd(i, 1)) / n) % 1; c.globalAlpha = Math.min(1, 8 * u, 8 * (1 - u)); ball(...along(p, u), 1.7, E, 0); c.globalAlpha = 1; } }); for (const [x, q, s] of [[-30, F, 1], [30, V, 0]]) { ball(x, 0, 9, q, .5); line([[x - 4, 0], [x + 4, 0]], '#fff', 1.8); if (s) line([[x, -4], [x, 4]], '#fff', 1.8); } },
+  electro2(t) { const z = (x, y) => 30 * Math.exp(-(((x + 28) / 17) ** 2) - (y / 1.6) ** 2) - 26 * Math.exp(-(((x - 28) / 17) ** 2) - (y / 1.6) ** 2), P = (x, y) => [x * (1 - y * .045) + y * 2, y * 9 - 2 + z(x, y)]; for (let j = 4; j >= -4; j--) { const y = j * .75; for (let i = 0; i < 48; i++) { const x = -70 + i * 140 / 48, h = z(x, y); c.globalAlpha = .35 + Math.min(.65, abs(h) / 16); line([P(x, y), P(x + 3.1, y)], h > 2 ? F : h < -2 ? V : '#59626a', 1.3); } } c.globalAlpha = 1; const u = loop(t, 3.6), x = -26 + 54 * Math.min(1, u * 1.25) ** 2, q = P(x, 0); ball(q[0], q[1] + 4, 4, W); },
+  dielectrics(t) { const k = .5 - .5 * cos(t * .9); box(-58, 32, 58, 37, '#aeb7bf', 1.5); box(-58, -37, 58, -32, '#aeb7bf', 1.5); for (let i = 0; i < 9; i++) { c.globalAlpha = .25 + .75 * k; ball(-48 + i * 12, 30, 2, F, .3); ball(-48 + i * 12, -30, 2, V, .3); c.globalAlpha = 1; } for (let i = 0; i < 7; i++) for (let j = 0; j < 3; j++) { const r = (rnd(i, j) - .5) * 5.4 + .5 * sin(t * 3 + i * 2 + j), a = -PI / 2 + r * (1 - k * .9), x = -48 + i * 16, y = -17 + j * 17, d = [4.4 * cos(a), 4.4 * sin(a)]; ball(x - d[0], y - d[1], 3.9, V, 0); ball(x + d[0], y + d[1], 3.9, F, 0); } },
+  circuits(t) { const p = [[-52, -30], [-52, 30], [52, 30], [52, -30], [-52, -30]], q = [[-52, -30], [-52, 30], [-17, 30], ...pts(12, k => [-15 + 30 * k, 30 + (k > 0 && k < 1 ? (Math.round(k * 12) % 2 ? 6 : -6) : 0)]), [17, 30], [52, 30], [52, -30], [-52, -30]], g = .75 + .25 * sin(t * 2); const h = c.createRadialGradient(0, 30, 2, 0, 30, 34); h.addColorStop(0, F); h.addColorStop(1, 'transparent'); c.globalAlpha = .4 * g; c.fillStyle = h; c.fillRect(-34, -4, 68, 50); c.globalAlpha = 1; line(q, '#8a6a42', 2); for (let i = 0; i < 20; i++) { let s = ((i / 20 + t * .05) % 1) * 328, k = 0; const L = [60, 104, 60, 104]; while (s > L[k]) s -= L[k++]; const f = s / L[k], a = p[k], b = p[k + 1], x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f; if (!(k === 1 && abs(x) < 18) && !(k === 0 && abs(y) < 14)) ball(x, y, 2.4, F, .3); } box(-59, -15, -45, 6, '#3a4550', 2); box(-59, 6, -45, 13, F, 2); box(-55, 13, -49, 16, '#c9ced3', 1); },
+  magnetic(t) { for (const [r, n] of [[15, 5], [26, 8], [37, 11]]) { ring(0, 0, r, '#0b5a4b', 1.3); for (let i = 0; i < n; i++) { const a = i * 2 * PI / n + t * 9 / r, l = 90 / r + 3; arrow(r * cos(a) + l / 2 * sin(a), r * sin(a) - l / 2 * cos(a), -l * sin(a), l * cos(a), H); } } ball(0, 0, 7, F, .6); ball(0, 0, 2.2, '#fff', 0); },
+  magmatter(t) { const m = 1.35 * sin(t * .9); for (let i = 0; i < 8; i++) for (let j = 0; j < 5; j++) { const s = Math.min(1, Math.max(-1, (m - (rnd(i, j) - .5) * 1.3) * 3)), a = PI / 2 * (1 - s) * (rnd(j, i) > .5 ? 1 : -1), x = -56 + i * 16, y = -32 + j * 16, d = [6 * cos(a), 6 * sin(a)], n = [-d[1] * .32, d[0] * .32]; for (const [k, col] of [[1, F], [-1, W]]) { c.beginPath(); c.moveTo(x + d[0] * k, y + d[1] * k); c.lineTo(x + n[0], y + n[1]); c.lineTo(x - n[0], y - n[1]); c.closePath(); c.fillStyle = col; c.fill(); } } },
+  induction(t) { const x = 44 * sin(t * 1.3), v = 44 * 1.3 * cos(t * 1.3), e = -x * v / (1 + (x / 16) ** 2) ** 2 / 200, half = s => { for (let i = 0; i < 6; i++) line(pts(20, k => [-15 + i * 6 + 6 * cos(PI / 2 + s * k * PI), 25 * sin(PI / 2 + s * k * PI)]), '#c98a4a', 2.2); }; half(1); box(x - 24, -8, x, 8, V, 2); box(x, -8, x + 24, 8, F, 2); half(-1); const k = Math.min(1, abs(e) * 3); for (let i = 0; i < 6; i++) { c.globalAlpha = k; ball(-15 + i * 6 + 6 * cos(PI / 2 - 1.2 - e * 1.6), 25 * sin(PI / 2 - 1.2 - e * 1.6), 2.3, F, .5); c.globalAlpha = 1; } arrow(x, 34, Math.max(-22, Math.min(22, v * .4)), 0, W); },
+  emwaves(t) { const P = (x, e, b) => [x * .92 + b * .55, e + x * .12 - b * .42], f = x => cos(x * .085 - t * 2.4), B = pts(60, k => P(-72 + 144 * k, 0, 24 * f(-72 + 144 * k))), A = pts(60, k => P(-72 + 144 * k, 26 * f(-72 + 144 * k), 0)); line([P(-76, 0, 0), P(76, 0, 0)], D, 1.4); for (let x = -72; x <= 72; x += 6) { line([P(x, 0, 0), P(x, 0, 24 * f(x))], '#0b7a66', 1.2); line([P(x, 0, 0), P(x, 26 * f(x), 0)], '#a87609', 1.2); } line(B, H, 2); line(A, E, 2); },
+  maxwell(t) { const s = t * 6 % 44, o = [-3, -2, -1, 0, 1, 2, 3].map(i => i * 22 + s - 22); const up = x => oval(x, 0, 14, 27), flat = x => oval(x, 0, 16, 8); o.forEach((x, i) => { c.globalAlpha = Math.max(0, 1 - (abs(x) / 78) ** 4); const p = i % 2 ? up(x) : flat(x), col = i % 2 ? E : H; line(p, col, 2.2); for (let k = 0; k < 3; k++) ball(...along(p, (t * .25 + k / 3) % 1), 2, '#fff', 0); c.globalAlpha = 1; }); }
+};
+const eye = new IntersectionObserver(l => l.forEach(o => { const t = tiles.find(t => t.e === o.target); if (t) t.on = o.isIntersecting; }));
+
+function paint(now) {
+  if (!open && !still) for (const t of tiles) if (t.on) {
+    const r = Math.min(devicePixelRatio, 2), w = t.e.clientWidth, h = t.e.clientHeight; if (!w) continue;
+    if (t.e.width !== Math.round(w * r)) { t.e.width = Math.round(w * r); t.e.height = Math.round(h * r); }
+    c = t.x; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, t.e.width, t.e.height); const k = Math.min(w / 160, h / 92) * r; c.setTransform(k, 0, 0, -k, t.e.width / 2, t.e.height / 2); c.lineCap = c.lineJoin = 'round'; t.f(calm ? 1.7 : now / 1000);
+  }
+  still = calm; requestAnimationFrame(paint);
+}
+addEventListener('resize', () => still = false);
+menu(); requestAnimationFrame(paint);
+
+/* each topic is its own page, shown here in a full-size frame and named in the address */
+let frame, wait, scroll = 0;
+function route() {
+  const t = TOPICS.find(t => t.id === location.hash.slice(1)); clearTimeout(wait);
+  if (!t) { if (open) { frame.remove(); frame = null; open = still = false; $('view').hidden = true; $('menu').hidden = false; document.body.className = ''; scrollTo(0, scroll); } document.title = tl('Physics lab', 'Laboratorio di fisica'); return; }
+  if (!open) scroll = scrollY; open = true; frame?.remove(); $('menu').hidden = true; $('view').hidden = false; document.body.className = 'open'; document.title = t.n;
+  $('view').firstElementChild.textContent = tl('Loading…', 'Caricamento…'); frame = document.createElement('iframe'); frame.title = t.n; frame.src = t.id + '.html#' + LANG; frame.allow = 'fullscreen'; frame.onload = () => frame.contentWindow?.focus(); $('view').append(frame);
+  wait = setTimeout(() => { frame.hidden = true; $('view').firstElementChild.innerHTML = tl(`This topic is slow to load. <a href="${t.id}.html#en">Open ${t.n} directly</a> or <a href="#">go back</a>.`, `L’argomento è lento a caricarsi. <a href="${t.id}.html#it">Apri ${t.n} direttamente</a> o <a href="#">torna indietro</a>.`); }, 12000);
+}
+addEventListener('message', e => {
+  if (!frame || e.source !== frame.contentWindow || !e.data) return;
+  if (e.data.lang === 'en' || e.data.lang === 'it') HOME(e.data.lang);
+  else if (e.data.ready) { clearTimeout(wait); frame.hidden = false; }
+  else if (typeof e.data.lab === 'string' && (e.data.lab === '' || TOPICS.some(t => t.id === e.data.lab))) location.hash = e.data.lab;
+});
+window.HOME = to => { LANG = to; try { localStorage.setItem('lab-lang', to); } catch {} menu(); route(); }; // change language without losing the open topic
+addEventListener('hashchange', route); route();
+}
+</script>
+</body>
+</html>

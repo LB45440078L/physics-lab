@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kinematics</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=STIX+Two+Text:ital@0;1&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="lab.css">
+</head>
+<body>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="topics.js"></script>
+<script src="lab.js"></script>
+<script>
+// Build a motion from f(t) -> [position, velocity, acceleration], splitting a into its two parts
+function motion(end, f) {
+  const M = sample(end, t => {
+    const [r, v, a] = f(t), s = hypot(...v), at = s > 1e-9 ? dot(v, a) / s : hypot(...a), an = sqrt(Math.max(0, dot(a, a) - at * at));
+    return { x: r[0], y: r[1], z: r[2], vx: v[0], vy: v[1], vz: v[2], v: s, at, an: an < 1e-7 ? 0 : an, a: hypot(...a) };
+  });
+  M.s = sum(M, M.v); M.f = f; M.pts = range(0, end, 400, t => f(t)[0]); M.vm = Math.max(...M.v); M.am = Math.max(...M.a, 1e-9); return M;
+}
+// Path, ball, velocity, the two parts of acceleration and the circle that best fits the curve
+function trackScene(G) {
+  const fl = G.floor(), tr = G.trail(C.w), b = G.ball(C.w), ring = G.ring('#59626a'), v = G.arrow(C.v, R`\vec v`), at = G.arrow(C.f, R`\vec a_t`), an = G.arrow(C.h, R`\vec a_n`), w = G.arrow(C.w, R`\vec\omega`);
+  return {
+    set(M, p) { const B = G.box; fl.set(B.a[0], B.b[0], B.a[2], B.b[2], Math.min(0, B.a[1])); tr.set(M.pts); },
+    at(t, M, p) {
+      const [r, V, A] = M.f(t), s = hypot(...V), T1 = s > 1e-9 ? mul(V, 1 / s) : unit(A), a1 = dot(A, T1), N = add(A, T1, -a1), n = hypot(...N), u = G.u;
+      tr.prog(t / M.T); b.set(r, 1.3 * u); v.set(r, mul(V, 17 * u / M.vm)); at.set(r, mul(T1, a1 * 15 * u / M.am)); an.set(r, mul(N, 15 * u / M.am));
+      const rho = n > 1e-6 ? s * s / n : Infinity; ring.visible = rho < 90 * u && rho > .2 * u; if (ring.visible) ring.set(add(r, unit(N), rho), rho, cross(V, A));
+      if (M.w) w.set([0, r[1], 0], [0, M.w(t) * 14 * u / M.wm, 0]); else w.hide();
+    }
+  };
+}
+const flagV = (M, t) => ({ at: M.f(t)[0], t: `${sig(val(M.v, t, M))} m/s` });
+const four = first => [first,
+  { t: tl('Speed', 'Velocità'), u: 'm/s', c: C.v, get: M => M.v, tex: R`$v=\dfrac{ds}{dt}$` },
+  { t: tl('Acceleration along it', 'Accelerazione tangenziale'), u: 'm/s²', c: C.f, get: M => M.at, tex: R`$a_t=\dfrac{dv}{dt}$` },
+  { t: tl('Acceleration across it', 'Accelerazione normale'), u: 'm/s²', c: C.h, get: M => M.an, tex: R`$a_n=\dfrac{v^2}{\rho}$` }];
+const pathLen = { t: tl('Distance travelled', 'Distanza percorsa'), u: 'm', c: C.w, get: M => M.s, tex: R`$s=\int_0^t v\,dt'$` };
+const split = {
+  h: tl('Acceleration does two separate jobs', 'L’accelerazione fa due lavori distinti'), lead: tl(R`The part along the path, $a_t$, changes how fast you go. The part across it, $a_n$, only bends the path. Together they make the full acceleration.`, R`La parte lungo la traiettoria, $a_t$, cambia quanto vai veloce. La parte perpendicolare, $a_n$, curva soltanto il percorso. Insieme formano l’accelerazione completa.`),
+  u: 'm/s²', rows: [{ tex: 'a_t', n: tl('changes the speed', 'cambia il modulo'), c: C.f, get: M => M.at }, { tex: 'a_n', n: tl('changes the direction', 'cambia la direzione'), c: C.h, get: M => M.an }],
+  foot: { tex: '|\\vec a|', n: R`full acceleration`, cells: (M, t) => [M.a[0], val(M.a, t, M)] },
+  big: { t: tl('The two parts of the acceleration', 'Le due parti dell’accelerazione'), series: [{ n: tl('Along the path', 'Lungo la traiettoria'), c: C.f, get: M => M.at }, { n: tl('Across the path', 'Perpendicolare'), c: C.h, get: M => M.an }, { n: tl('Full size', 'Modulo'), c: C.w, get: M => M.a }], u: 'm/s²' }
+};
+const WORLD = [[9.81, tl('Earth, 9.81 m/s²', 'Terra, 9,81 m/s²')], [1.62, tl('Moon, 1.62 m/s²', 'Luna, 1,62 m/s²')], [3.71, tl('Mars, 3.71 m/s²', 'Marte, 3,71 m/s²')], [24.8, tl('Jupiter, 24.8 m/s²', 'Giove, 24,8 m/s²')]];
+
+const projectile = {
+  name: tl('Projectile', 'Proiettile'), yaw: -.25, pitch: .12,
+  params: [slider('v', tl('Launch speed', 'Velocità di lancio'), 18, 2, 30, .1, 'm/s', { dp: 1 }), slider('a', tl('Launch angle', 'Angolo di lancio'), 55, 5, 85, .5, '°', { dp: 0 }), slider('h', tl('Launch height', 'Altezza di lancio'), 2, 0, 20, .1, 'm'), pickOne('g', tl('Gravity', 'Gravità'), 9.81, WORLD)],
+  solve(p) {
+    const vx = p.v * cos(p.a * DEG), vy = p.v * sin(p.a * DEG), end = (vy + sqrt(vy * vy + 2 * p.g * p.h)) / p.g;
+    const M = motion(end, t => [[vx * t, p.h + vy * t - p.g * t * t / 2, 0], [vx, vy - p.g * t, 0], [0, -p.g, 0]]);
+    return Object.assign(M, { range: vx * end, top: p.h + vy * vy / 2 / p.g, tt: vy / p.g, vx });
+  },
+  view: M => ({ a: [0, 0, -M.range * .05], b: [M.range * 1.02, M.top * 1.02, M.range * .05] }), scene: trackScene,
+  flag: (M, t) => ({ at: M.f(t)[0], t: tl(`${sig(val(M.v, t, M))} m/s · ${sig(Math.max(0, val(M.y, t, M)))} m high`, `${sig(val(M.v, t, M))} m/s · quota ${sig(Math.max(0, val(M.y, t, M)))} m`) }),
+  grips: [
+    { n: tl('Top of the flight', 'Punto più alto del volo'), at: M => [M.vx * M.tt, M.top, 0], drag(p, q) { const H = Math.max(.05, q[1] - p.h), vy = sqrt(2 * p.g * H), vx = Math.max(.1, q[0]) * p.g / vy; p.v = hypot(vx, vy); p.a = atan2(vy, vx) / DEG; }, say: p => tl(`${num(p.v, 1)} m/s at ${num(p.a, 0)}°`, `${num(p.v, 1)} m/s a ${num(p.a, 0)}°`) },
+    { n: tl('Launch height', 'Altezza di lancio'), look: 'z', at: (M, p) => [0, p.h, 0], drag(p, q) { p.h = q[1]; }, say: p => num(p.h, 1) + tl(' m high', ' m di altezza') }],
+  note: M => tl(`It lands ${sig(M.range)} m away after ${sig(M.T)} s and peaks at ${sig(M.top)} m. Drag the top of the flight to reshape it. The thin ring is the circle that fits the curve at that instant.`, `Atterra a ${sig(M.range)} m dopo ${sig(M.T)} s e sale fino a ${sig(M.top)} m. Trascina il punto più alto per cambiare il volo. L’anello sottile è il cerchio che approssima la curva in quell’istante.`),
+  charts: four({ t: tl('Height', 'Altezza'), u: 'm', c: C.w, get: M => M.y, tex: R`$y=h+v_{0y}t-\tfrac12 g t^2$` }), budget: split
+};
+const turning = (name, rise) => ({
+  name, yaw: -.5, pitch: rise ? .35 : .6,
+  params: [slider('r', tl('Radius', 'Raggio'), rise ? 1.5 : 2, .5, 4, .05, 'm'), slider('w', tl('Starting spin', 'Velocità angolare iniziale'), rise ? 2.4 : .6, 0, 4, .05, 'rad/s'), slider('al', tl('Angular acceleration', 'Accelerazione angolare'), rise ? 0 : .3, -1, 1, .05, 'rad/s²')].concat(rise ? [slider('c', tl('Climb speed', 'Velocità di salita'), .5, 0, 1.5, .05, 'm/s')] : []),
+  solve(p) {
+    const c = p.c || 0, M = motion(8, t => {
+      const w = p.w + p.al * t, f = p.w * t + p.al * t * t / 2, C1 = cos(f), S1 = sin(f), r = p.r;
+      return [[r * C1, c * t, -r * S1], [-r * w * S1, c, -r * w * C1], [-r * p.al * S1 - r * w * w * C1, 0, -r * p.al * C1 + r * w * w * S1]];
+    });
+    M.w = t => p.w + p.al * t; M.wm = Math.max(abs(p.w), abs(p.w + 8 * p.al), .1); M.turns = (p.w * 8 + p.al * 32) / 2 / PI; return M;
+  },
+  view: (M, p) => ({ a: [-p.r * 1.25, 0, -p.r * 1.25], b: [p.r * 1.25, Math.max(p.r * .5, (p.c || 0) * 8.4), p.r * 1.25] }), scene: trackScene, flag: flagV,
+  grips: [{ n: tl('Radius', 'Raggio'), at: (M, p) => [p.r, 0, 0], drag(p, q) { p.r = q[0]; }, say: p => num(p.r, 2) + tl(' m radius', ' m di raggio') }],
+  note: (M, p) => rise ? tl(`The climb never changes, so all the acceleration points to the axis. The best-fitting circle is wider than the coil: its radius is $\\rho=${sig(M.v[0] ** 2 / Math.max(M.an[0], 1e-9))}$ m for a coil of ${num(p.r, 2)} m.`, `La salita non cambia mai, quindi tutta l’accelerazione punta verso l’asse. Il cerchio osculatore è più largo della spira: il suo raggio è $\\rho=${sig(M.v[0] ** 2 / Math.max(M.an[0], 1e-9))}$ m per una spira di ${num(p.r, 2)} m.`)
+    : p.al ? tl(`The spin changes, so the acceleration no longer points straight at the centre. It makes ${num(abs(M.turns), 1)} turns in 8 s. Drag the grip to change the radius.`, `La velocità angolare cambia, quindi l’accelerazione non punta più esattamente al centro. Fa ${num(abs(M.turns), 1)} giri in 8 s. Trascina la maniglia per cambiare il raggio.`) : tl('Constant spin means constant speed, yet the acceleration is not zero. It points at the centre the whole time.', 'Velocità angolare costante significa modulo della velocità costante, eppure l’accelerazione non è zero. Punta sempre verso il centro.'),
+  charts: four(pathLen), budget: split
+});
+const harmonic = {
+  name: tl('Harmonic motion', 'Moto armonico'), yaw: -.2, pitch: .1,
+  params: [slider('A', tl('Amplitude', 'Ampiezza'), 1.5, .5, 3, .05, 'm'), slider('T', tl('Period', 'Periodo'), 3, 1, 8, .1, 's'), slider('f', tl('Starting phase', 'Fase iniziale'), 0, 0, 360, 5, '°')],
+  solve(p) { const w = 2 * PI / p.T, f = p.f * DEG, M = sample(2 * p.T, t => ({ x: p.A * cos(w * t + f), v: -p.A * w * sin(w * t + f), a: -p.A * w * w * cos(w * t + f) })); return Object.assign(M, { w, vm: p.A * w, am: p.A * w * w, ph: t => w * t + f }); },
+  view: (M, p) => ({ a: [-p.A * 1.7, -p.A * 1.9, -.2 * p.A], b: [p.A * 1.7, p.A * 1.1, .2 * p.A] }),
+  scene(G) {
+    const c = G.ring('#77818a'), arm = G.rod('#59626a', .2), dot1 = G.ball(C.h), drop = G.rod('#3b4249', .14), rail = G.rod('#59626a', .3), m = G.ball(C.w), v = G.arrow(C.v, R`\vec v`), a = G.arrow(C.f, R`\vec a`);
+    return { set(M, p) { c.set([0, 0, 0], p.A, [0, 0, 1]); rail.set([-p.A * 1.5, -p.A * 1.5, 0], [p.A * 1.5, -p.A * 1.5, 0]); },
+      at(t, M, p) { const f = M.ph(t), q = [p.A * cos(f), p.A * sin(f), 0], o = [q[0], -p.A * 1.5, 0], u = G.u; arm.set([0, 0, 0], q); dot1.set(q, u); drop.set(q, o); m.set(o, 1.7 * u); v.set(add(o, [0, 3 * u, 0]), [-sin(f) * 16 * u, 0, 0]); a.set(add(o, [0, -3 * u, 0]), [-cos(f) * 16 * u, 0, 0]); } };
+  },
+  flag: (M, t, p) => ({ at: [val(M.x, t, M), -p.A * 1.5, 0], t: `${num(val(M.x, t, M), 2)} m` }),
+  grips: [{ n: tl('Amplitude', 'Ampiezza'), at: (M, p) => [p.A, 0, 0], drag(p, q) { p.A = q[0]; }, say: p => num(p.A, 2) + tl(' m amplitude', ' m di ampiezza') }],
+  note: M => tl(`The mass on the rail is the shadow of a point going round at a steady ${sig(M.w)} rad/s. It is fastest in the middle and accelerates hardest at the ends.`, `La massa sulla guida è l’ombra di un punto che gira a ${sig(M.w)} rad/s costanti. È più veloce al centro e accelera di più agli estremi.`),
+  charts: [{ t: tl('Position', 'Posizione'), u: 'm', c: C.w, get: M => M.x, tex: R`$x=A\cos(\omega t+\varphi)$` }, { t: tl('Velocity', 'Velocità'), u: 'm/s', c: C.v, get: M => M.v, tex: R`$v=-\omega A\sin(\omega t+\varphi)$` }, { t: tl('Acceleration', 'Accelerazione'), u: 'm/s²', c: C.f, get: M => M.a, tex: R`$a=-\omega^2x$` },
+    { t: tl('Velocity against position', 'Velocità e posizione'), u: 'm/s', fn: M => ({ x: range(0, 2 * PI, 90, k => M.p.A * cos(k)), xr: [-1.15 * M.p.A, 1.15 * M.p.A], xu: 'm', s: [{ y: range(0, 2 * PI, 90, k => M.vm * sin(k)), c: C.v }], yr: [-1.15 * M.vm, 1.15 * M.vm] }), nofill: true, dot: (M, t) => range(0, 5, 5, i => t - i * M.p.T / 30).filter(k => k >= 0).map(k => [val(M.x, k, M), val(M.v, k, M)]), out: (M, t) => val(M.v, t, M), tex: tl('Clockwise round the same ellipse.', 'In senso orario sempre sulla stessa ellisse.') }],
+  budget: { h: tl('Each derivative runs a quarter cycle ahead', 'Ogni derivata anticipa di un quarto di ciclo'), lead: tl(R`Divide each quantity by its largest value and they become the same wave, shifted. Acceleration is always the exact opposite of position: $a=-\omega^2x$.`, R`Dividi ogni grandezza per il suo massimo e diventano la stessa onda, spostata. L’accelerazione è sempre l’esatto opposto della posizione: $a=-\omega^2x$.`), u: tl('% of maximum', '% del massimo'), foot: false, dp: 0,
+    rows: [{ tex: 'x', n: tl('position', 'posizione'), c: C.w, get: (M, p) => M.x.map(v => 100 * v / p.A) }, { tex: 'v', n: tl('velocity', 'velocità'), c: C.v, get: M => M.v.map(v => 100 * v / M.vm) }, { tex: 'a', n: tl('acceleration', 'accelerazione'), c: C.f, get: M => M.a.map(v => 100 * v / M.am) }],
+    big: { t: tl('All three, as % of their maximum', 'Tutte e tre, in % del loro massimo'), series: [{ n: tl('Position', 'Posizione'), c: C.w, get: (M, p) => M.x.map(v => 100 * v / p.A) }, { n: tl('Velocity', 'Velocità'), c: C.v, get: M => M.v.map(v => 100 * v / M.vm) }, { n: tl('Acceleration', 'Accelerazione'), c: C.f, get: M => M.a.map(v => 100 * v / M.am) }] } }
+};
+
+Lab({
+  id: 'kinematics', modes: [projectile, turning(tl('Circular motion', 'Moto circolare'), false), turning(tl('Helix', 'Elica'), true), harmonic],
+  theory: [
+    { h: tl('Velocity and acceleration are derivatives', 'Velocità e accelerazione sono derivate'), f: R`\vec v=\frac{d\vec r}{dt},\qquad \vec a=\frac{d\vec v}{dt}=\frac{d^2\vec r}{dt^2}`, p: tl(R`Velocity is always tangent to the path. Going the other way needs an integral and the starting values: $\vec v=\vec v_0+\int\vec a\,dt$ and $\vec r=\vec r_0+\int\vec v\,dt$.`, R`La velocità è sempre tangente alla traiettoria. Per tornare indietro servono un integrale e i valori iniziali: $\vec v=\vec v_0+\int\vec a\,dt$ e $\vec r=\vec r_0+\int\vec v\,dt$.`) },
+    { h: tl('Constant acceleration', 'Accelerazione costante'), f: R`x=x_0+v_0t+\tfrac12at^2,\qquad v^2=v_0^2+2a\,(x-x_0)`, p: tl('The first gives position at a time. The second links speed and position when you do not care about time.', 'La prima dà la posizione a un dato istante. La seconda lega velocità e posizione quando il tempo non interessa.'), why: [tl('Integrate a constant acceleration twice.', 'Integra due volte un’accelerazione costante.'), R`=v=v_0+at\;\Rightarrow\;x=x_0+v_0t+\tfrac12at^2`, tl(R`Then put $t=(v-v_0)/a$ into $x$ to remove the time.`, R`Poi sostituisci $t=(v-v_0)/a$ in $x$ per eliminare il tempo.`), R`=x-x_0=\frac{v^2-v_0^2}{2a}`] },
+    { h: tl('Projectile: two independent motions', 'Proiettile: due moti indipendenti'), f: R`y=x\tan\theta-\frac{g\,x^2}{2v_0^2\cos^2\theta},\qquad x_{max}=\frac{v_0^2\sin2\theta}{g}`, p: tl(R`Sideways the speed never changes. Vertically it is free fall. The range formula is for landing at launch height, and is greatest at $45°$.`, R`In orizzontale la velocità non cambia mai. In verticale è caduta libera. La formula della gittata vale se si atterra alla quota di lancio, ed è massima a $45°$.`), why: [tl(R`Start from the two motions and eliminate $t=x/(v_0\cos\theta)$.`, R`Parti dai due moti ed elimina $t=x/(v_0\cos\theta)$.`), R`=x=v_0\cos\theta\;t,\qquad y=v_0\sin\theta\;t-\tfrac12gt^2`, tl(R`Setting $y=0$ gives the range, using $2\sin\theta\cos\theta=\sin2\theta$.`, R`Ponendo $y=0$ si trova la gittata, usando $2\sin\theta\cos\theta=\sin2\theta$.`)] },
+    { h: tl('Tangential and normal acceleration', 'Accelerazione tangenziale e normale'), f: R`\vec a=\frac{dv}{dt}\,\hat T+\frac{v^2}{\rho}\,\hat N`, p: tl(R`$\hat T$ points along the motion, $\hat N$ towards the inside of the bend, and $\rho$ is the radius of the circle that fits the curve there.`, R`$\hat T$ punta nel verso del moto, $\hat N$ verso l’interno della curva, e $\rho$ è il raggio del cerchio osculatore in quel punto.`), why: [tl(R`Write $\vec v=v\hat T$ and differentiate the product.`, R`Scrivi $\vec v=v\hat T$ e deriva il prodotto.`), R`=\vec a=\frac{dv}{dt}\hat T+v\frac{d\hat T}{dt}`, tl(R`Over a short arc $ds=\rho\,d\varphi$, the unit vector $\hat T$ turns by $d\varphi$ towards $\hat N$.`, R`Lungo un piccolo arco $ds=\rho\,d\varphi$ il versore $\hat T$ ruota di $d\varphi$ verso $\hat N$.`), R`=\frac{d\hat T}{dt}=\frac{d\varphi}{dt}\hat N=\frac{v}{\rho}\hat N`] },
+    { h: tl('Rotation as a vector', 'La rotazione come vettore'), f: R`\vec v=\vec\omega\times\vec r,\qquad \vec a=\vec\alpha\times\vec r+\vec\omega\times(\vec\omega\times\vec r)`, p: tl(R`$\vec\omega$ lies along the axis. For a circle this gives $v=\omega R$, $a_t=\alpha R$ and $a_n=\omega^2R$.`, R`$\vec\omega$ è diretta lungo l’asse. Per una circonferenza si ottiene $v=\omega R$, $a_t=\alpha R$ e $a_n=\omega^2R$.`) },
+    { h: tl('Poisson’s formula for a turning unit vector', 'Formula di Poisson per un versore che ruota'), f: R`\frac{d\hat u}{dt}=\vec\omega\times\hat u`, p: tl('A unit vector cannot change length, so its derivative is always perpendicular to it. This is the key to rotating frames.', 'Un versore non può cambiare lunghezza, quindi la sua derivata gli è sempre perpendicolare. È la chiave dei sistemi di riferimento rotanti.'), why: [tl(R`Differentiate $\hat u\cdot\hat u=1$.`, R`Deriva $\hat u\cdot\hat u=1$.`), R`=2\,\hat u\cdot\frac{d\hat u}{dt}=0`, tl(R`The change is therefore a pure rotation, at rate $\omega$ about some axis.`, R`La variazione è quindi una pura rotazione, con velocità angolare $\omega$ attorno a un certo asse.`)] },
+    { h: tl('Harmonic motion', 'Moto armonico'), f: R`\ddot x+\omega^2x=0\;\Rightarrow\;x=A\cos(\omega t+\varphi),\quad T=\frac{2\pi}{\omega}`, p: tl(R`Any motion whose acceleration is opposite and proportional to its position is harmonic. $A$ and $\varphi$ come from the starting position and speed.`, R`Ogni moto con accelerazione opposta e proporzionale alla posizione è armonico. $A$ e $\varphi$ dipendono da posizione e velocità iniziali.`) },
+    { h: tl('Radius of curvature', 'Raggio di curvatura'), f: R`\rho=\frac{v^2}{a_n}=\frac{|\vec v|^3}{|\vec v\times\vec a|}`, p: tl(R`At the top of a projectile’s flight $a_n=g$, so $\rho=v_x^2/g$. That is where the path bends most tightly.`, R`Nel punto più alto del volo $a_n=g$, quindi $\rho=v_x^2/g$. È lì che la traiettoria curva di più.`) }
+  ],
+  quiz: [
+    { q: tl('At the very top of its flight, what is a projectile’s acceleration?', 'Nel punto più alto del volo, quanto vale l’accelerazione di un proiettile?'), o: ['Zero', R`g, downwards`, tl('g, forwards', 'g, in avanti')], a: 1, m: 0, say: M => tl(`Only the vertical velocity is zero there. The acceleration is still <b>${sig(M.a[0])} m/s²</b> downwards, and it is entirely bending the path.`, `Lì si annulla solo la velocità verticale. L’accelerazione è ancora <b>${sig(M.a[0])} m/s²</b> verso il basso, e serve tutta a curvare la traiettoria.`) },
+    { q: tl('You throw at 30° and then at 60° with the same speed from the ground. Which goes farther?', 'Lanci a 30° e poi a 60°, da terra e con la stessa velocità. Quale va più lontano?'), o: ['30°', '60°', tl('Neither', 'Nessuno dei due')], a: 2, m: 0, p: { h: 0, a: 60, v: 20 }, say: M => tl(`Both land <b>${sig(M.range)} m</b> away, because $\\sin 60°=\\sin 120°$. The 60° throw stays up longer.`, `Entrambi atterrano a <b>${sig(M.range)} m</b>, perché $\\sin 60°=\\sin 120°$. Il lancio a 60° resta in aria più a lungo.`) },
+    { q: tl('A point moves on a circle at constant speed. Is it accelerating?', 'Un punto percorre una circonferenza a velocità costante in modulo. Sta accelerando?'), o: ['No', tl('Yes, to the centre', 'Sì, verso il centro'), tl('Yes, forwards', 'Sì, in avanti')], a: 1, m: 1, p: { al: 0, w: 2, r: 2 }, say: M => tl(`Its direction keeps changing, and that costs <b>${sig(M.an[0])} m/s²</b> towards the centre. The speed stays at <b>${sig(M.v[0])} m/s</b>.`, `La direzione cambia di continuo, e questo richiede <b>${sig(M.an[0])} m/s²</b> verso il centro. Il modulo della velocità resta <b>${sig(M.v[0])} m/s</b>.`) },
+    { q: tl('You double the spin on the same circle. What happens to the centripetal acceleration?', 'Raddoppi la velocità angolare sulla stessa circonferenza. Che cosa succede all’accelerazione centripeta?'), o: [tl('It doubles', 'Raddoppia'), tl('It quadruples', 'Quadruplica'), tl('It stays the same', 'Resta uguale')], a: 1, m: 1, p: { al: 0, w: 4, r: 2 }, say: M => tl(`It goes as $\\omega^2R$. At 2 rad/s it is 8 m/s², and at 4 rad/s it is <b>${sig(M.an[0])} m/s²</b>.`, `Va come $\\omega^2R$. A 2 rad/s è 8 m/s², e a 4 rad/s è <b>${sig(M.an[0])} m/s²</b>.`) },
+    { q: tl('In harmonic motion, where is the acceleration largest?', 'Nel moto armonico, dove è massima l’accelerazione?'), o: [tl('In the middle', 'Al centro'), tl('At the two ends', 'Ai due estremi'), tl('It is constant', 'È costante')], a: 1, m: 3, say: M => tl(`At the ends the point turns round. There $a=\\omega^2A$, which is <b>${sig(M.am)} m/s²</b> here, while the speed is zero.`, `Agli estremi il punto inverte il moto. Lì $a=\\omega^2A$, che qui vale <b>${sig(M.am)} m/s²</b>, mentre la velocità è zero.`) },
+    { q: tl('The same throw on the Moon has 6 times less gravity. How much farther does it go from the ground?', 'Sulla Luna la gravità è 6 volte minore. Quanto più lontano arriva lo stesso lancio da terra?'), o: [tl('About 6 times', 'Circa 6 volte'), tl('About 36 times', 'Circa 36 volte'), tl('About 2.4 times', 'Circa 2,4 volte')], a: 0, m: 0, p: { h: 0, a: 45, v: 10, g: 1.62 }, say: M => tl(`Range goes as $1/g$. At 10 m/s it reaches <b>${sig(M.range)} m</b> on the Moon, against 10.2 m on Earth.`, `La gittata va come $1/g$. A 10 m/s arriva a <b>${sig(M.range)} m</b> sulla Luna, contro 10,2 m sulla Terra.`) }
+  ],
+  fine: tl('Points have no size and air resistance is ignored here (see Dynamics of a point for drag). Arrows are scaled to stay readable, so compare them with each other and read exact values from the charts.', 'I punti non hanno dimensioni e la resistenza dell’aria è trascurata (per l’attrito dell’aria vedi Dinamica del punto). Le frecce sono in scala per restare leggibili: confrontale tra loro e leggi i valori esatti nei grafici.')
+});
+</script>
+</body>
+</html>

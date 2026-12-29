@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dynamics of a point</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=STIX+Two+Text:ital@0;1&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="lab.css">
+</head>
+<body>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="topics.js"></script>
+<script src="lab.js"></script>
+<script>
+const energyRows = (k, u, l, un = tl('height', 'quota')) => [{ tex: 'K', n: tl('motion', 'moto'), c: C.v, get: k }, { tex: 'U', n: un, c: un === tl('spring', 'molla') ? C.f : C.h, get: u }].concat(l ? [{ tex: 'Q', n: tl('turned to heat', 'trasformata in calore'), c: C.g, get: l }] : []);
+const stackE = { t: tl('Energy over time, in joules', 'Energia nel tempo, in joule'), stack: true };
+
+const slope = {
+  name: tl('Slope with friction', 'Piano inclinato con attrito'), yaw: -.25, pitch: .14,
+  params: [slider('a', tl('Slope', 'Pendenza'), 30, 0, 60, .5, '°', { dp: 0 }), slider('m', tl('Mass', 'Massa'), 5, 1, 20, .5, 'kg'), slider('ms', tl('Static friction μₛ', 'Attrito statico μₛ'), .45, 0, 1.2, .01, ''), slider('mk', tl('Sliding friction μₖ', 'Attrito dinamico μₖ'), .3, 0, 1.2, .01, ''), slider('v', tl('Push up the slope', 'Spinta verso l’alto'), 5, 0, 8, .1, 'm/s')],
+  solve(p) {
+    const s = sin(p.a * DEG), c = cos(p.a * DEG), mk = Math.min(p.mk, p.ms), W = p.m * g0, Nf = W * c, q0 = 3, a1 = g0 * (s + mk * c), a2 = g0 * (s - mk * c);
+    const t1 = p.v === 0 ? 0 : a1 > 1e-6 ? p.v / a1 : 99, q1 = q0 + p.v * Math.min(t1, 6) - a1 * Math.min(t1, 6) ** 2 / 2, slides = s > p.ms * c + 1e-9, t2 = slides ? sqrt(2 * q1 / a2) : 0;
+    const end = Math.min(t1, 6) + (slides ? Math.min(t2, 8) : t1 > 6 ? 0 : 2);
+    const M = sample(end, t => {
+      let q, v, a, f, path;
+      if (t < t1) { v = p.v - a1 * t; q = q0 + p.v * t - a1 * t * t / 2; a = -a1; f = -mk * Nf; path = q - q0; }
+      else if (slides) { const k = t - t1; v = -a2 * k; q = q1 - a2 * k * k / 2; a = -a2; f = mk * Nf; path = q1 - q0 + q1 - q; }
+      else { v = 0; q = q1; a = 0; f = W * s; path = q1 - q0; }
+      return { q, v, a, f, net: p.m * a, K: p.m * v * v / 2, U: W * Math.max(0, q) * s, Q: mk * Nf * path };
+    });
+    return Object.assign(M, { s, c, Nf, W, slides, q1, len: Math.max(q1 + 1, 5), lim: p.ms * Nf, crit: atan(p.ms) / DEG });
+  },
+  view: M => ({ a: [-.4, -.1, -.6], b: [Math.max(M.len * M.c, 3), Math.max(M.len * M.s + .9, 1.9), .6] }),
+  scene(G) {
+    const fl = G.floor(), ramp = G.box3('#3b4249'), post = G.rod('#343b41', .4), b = G.box3(C.w), W = G.arrow(C.h, R`m\vec g`), Nn = G.arrow(C.w, R`\vec N`), f = G.arrow(C.f, R`\vec f`), v = G.arrow(C.v, R`\vec v`);
+    return { set(M, p) { const B = G.box; fl.set(B.a[0], B.b[0], -.8, .8); ramp.set([M.len / 2 * M.c + .05 * M.s, M.len / 2 * M.s - .05 * M.c, 0], [M.len, .1, 1.1], p.a * DEG); post.set([M.len * M.c, 0, 0], [M.len * M.c, M.len * M.s, 0]); },
+      at(t, M, p) { const q = val(M.q, t, M), z = .28, o = [q * M.c - z * M.s, q * M.s + z * M.c, 0], k = 15 * G.u / M.W, y = [-M.s, M.c, 0], x = [M.c, M.s, 0], o1 = add(o, [0, 0, .32]); b.set(o, [.7, .56, .6], p.a * DEG); W.set(o1, [0, -M.W * k, 0]); Nn.set(o1, mul(y, M.Nf * k)); f.set(add(o1, y, -.2), mul(x, val(M.f, t, M) * k)); v.set(add(o1, y, .38), mul(x, val(M.v, t, M) * 1.7 * G.u)); } };
+  },
+  flag: (M, t) => { const q = val(M.q, t, M), v = val(M.v, t, M); return { at: [q * M.c - .5 * M.s, q * M.s + .5 * M.c, 0], t: abs(v) < 1e-3 ? tl('at rest', 'fermo') : `${num(v, 1)} m/s` }; },
+  grips: [{ n: tl('Slope angle', 'Angolo del piano'), at: M => [M.len * M.c, M.len * M.s, 0], drag(p, q) { p.a = atan2(Math.max(0, q[1]), q[0]) / DEG; }, say: p => num(p.a, 0) + tl('° slope', '° di pendenza') }],
+  note: (M, p) => (M.slides ? tl(`It slides back, because ${num(p.a, 0)}° is steeper than the critical angle of ${num(M.crit, 1)}°.`, `Scivola indietro, perché ${num(p.a, 0)}° supera l’angolo critico di ${num(M.crit, 1)}°.`) : tl(`It ${p.v ? 'stops and ' : ''}stays put: static friction can hold any slope up to ${num(M.crit, 1)}°.`, `${p.v ? 'Si ferma e resta' : 'Resta'} dov’è: l’attrito statico può reggere qualunque pendenza fino a ${num(M.crit, 1)}°.`)) + (p.mk > p.ms ? tl(' Sliding friction cannot exceed static friction, so it is capped.', ' L’attrito dinamico non può superare quello statico, quindi viene limitato.') : tl(' Drag the end of the ramp to tilt it.', ' Trascina l’estremità del piano per inclinarlo.')),
+  charts: [{ t: tl('Position up the slope', 'Posizione lungo il piano'), u: 'm', c: C.w, get: M => M.q, tex: R`$x=x_0+v_0t+\tfrac12at^2$` }, { t: tl('Velocity', 'Velocità'), u: 'm/s', c: C.v, get: M => M.v, tex: R`$v=v_0+at$` }, { t: tl('Net force', 'Forza risultante'), u: 'N', c: C.f, get: M => M.net, tex: R`$\textstyle\sum F=ma$` },
+    { t: tl('Friction', 'Attrito'), u: 'N', c: C.f, get: M => M.f, refs: M => [{ y: M.lim, n: tl('most it can hold', 'massimo possibile') }], tex: R`$f_s\le\mu_sN,\quad f_k=\mu_kN$` }],
+  budget: { h: tl('Friction takes energy and does not give it back', 'L’attrito prende energia e non la restituisce'), lead: tl(R`Gravity stores energy when the block goes up and returns all of it on the way down. Friction always opposes the motion, so its work is always lost: $\Delta(K+U)=W_{friction}$.`, R`La gravità accumula energia quando il blocco sale e la restituisce tutta in discesa. L’attrito si oppone sempre al moto, quindi il suo lavoro è sempre perso: $\Delta(K+U)=W_{attrito}$.`), u: 'J', rows: energyRows(M => M.K, M => M.U, M => M.Q), big: stackE }
+};
+const osc = (k, m, c, x0, end) => rk4((t, y) => [y[1], (-k * y[0] - c * y[1]) / m], [x0, 0], end, 500, 4);
+const springMode = {
+  name: tl('Spring', 'Molla'), yaw: -.25, pitch: .16,
+  params: [slider('m', tl('Mass', 'Massa'), 1, .2, 5, .1, 'kg'), slider('k', tl('Spring stiffness', 'Costante elastica'), 20, 5, 100, 1, 'N/m'), slider('c', tl('Damping', 'Smorzamento'), .5, 0, 20, .1, 'kg/s'), slider('x', tl('Starting stretch', 'Allungamento iniziale'), .6, -.8, .8, .02, 'm')],
+  solve(p) {
+    const w0 = sqrt(p.k / p.m), end = clamp(5 * 2 * PI / w0, 3, 14), s = osc(p.k, p.m, p.c, p.x, end), M = sample(s.T, (t, i) => { const [x, v] = s.y[i]; return { x, v, F: -p.k * x, K: p.m * v * v / 2, U: p.k * x * x / 2 }; }, s.N);
+    M.Q = M.K.map((k, i) => p.k * p.x ** 2 / 2 - k - M.U[i]); return Object.assign(M, { w0, z: p.c / 2 / sqrt(p.k * p.m) });
+  },
+  view: () => ({ a: [-1.6, -.05, -.4], b: [1.1, .75, .4] }),
+  scene(G) {
+    const fl = G.floor(), wall = G.box3('#3b4249'), s = G.spring('#a3abb3', 14), b = G.box3(C.w), F = G.arrow(C.f, R`\vec F`), v = G.arrow(C.v, R`\vec v`), z = G.rod('#59626a', .15);
+    return { set(M, p) { fl.set(-1.6, 1.1, -.4, .4); wall.set([-1.6, .3, 0], [.08, .6, .6]); z.set([0, 0, .25], [0, .03, .25]); M.Fm = p.k * Math.max(abs(p.x), .05); M.vm = Math.max(...M.v.map(abs), .01); },
+      at(t, M, p) { const x = val(M.x, t, M), r = .1 + .03 * cbrt(p.m); b.set([x, r, 0], [2 * r, 2 * r, 2 * r]); s.put([-1.56, r, 0], [x - r, r, 0], .07); F.set([x, r, r], [-p.k * x / M.Fm * 18 * G.u, 0, 0]); v.set([x, 2 * r + 2 * G.u, 0], [val(M.v, t, M) / M.vm * 18 * G.u, 0, 0]); } };
+  },
+  flag: (M, t) => ({ at: [val(M.x, t, M), .3, 0], t: `${num(val(M.x, t, M) * 100, 0)} cm` }),
+  grips: [{ n: tl('Starting stretch', 'Allungamento iniziale'), at: (M, p) => [p.x, .02, .3], drag(p, q) { p.x = q[0]; }, say: p => tl(`released at ${num(p.x * 100, 0)} cm`, `lasciata a ${num(p.x * 100, 0)} cm`) }],
+  note: (M, p) => p.c === 0 ? tl(`No damping: it swings for ever, once every ${sig(2 * PI / M.w0)} s, whatever the starting stretch.`, `Nessuno smorzamento: oscilla per sempre, una volta ogni ${sig(2 * PI / M.w0)} s, qualunque sia l’allungamento iniziale.`) : M.z < .98 ? tl(`Underdamped: it swings while the size of the swing shrinks. Critical damping would need ${sig(2 * sqrt(p.k * p.m))} kg/s.`, `Sottosmorzato: oscilla mentre l’ampiezza diminuisce. Lo smorzamento critico richiederebbe ${sig(2 * sqrt(p.k * p.m))} kg/s.`) : M.z < 1.02 ? tl('Critically damped: the fastest return without swinging past the middle. Car shock absorbers aim near this.', 'Smorzamento critico: il ritorno più rapido senza superare il centro. Gli ammortizzatori delle auto si avvicinano a questo.') : tl('Overdamped: it creeps back without ever swinging past the middle.', 'Sovrasmorzato: torna lentamente senza mai superare il centro.'),
+  charts: [{ t: tl('Position', 'Posizione'), u: 'm', c: C.w, get: M => M.x, tex: R`$m\ddot x=-kx-c\dot x$` }, { t: tl('Velocity', 'Velocità'), u: 'm/s', c: C.v, get: M => M.v, tex: R`$v=\dot x$` }, { t: tl('Spring force', 'Forza della molla'), u: 'N', c: C.f, get: M => M.F, tex: R`$F=-kx$` },
+    { t: tl('Stored energy against position', 'Energia elastica e posizione'), u: 'J', c: C.f, fn: (M, p) => ({ x: range(-.85, .85, 80), xu: 'm', s: [{ y: range(-.85, .85, 80, x => p.k * x * x / 2), c: C.f }] }), dot: (M, t) => [val(M.x, t, M), val(M.U, t, M)], tex: R`$U=\tfrac12kx^2$` }],
+  budget: { h: tl('Energy sloshes between spring and motion', 'L’energia va e viene tra molla e moto'), lead: tl('With no damping the two always add to the same total. Damping drains it a little on every pass, fastest when the mass moves fastest.', 'Senza smorzamento la somma delle due è sempre la stessa. Lo smorzamento ne sottrae un po’ a ogni passaggio, soprattutto quando la massa è più veloce.'), u: 'J', rows: energyRows(M => M.K, M => M.U, M => M.Q, tl('spring', 'molla')), big: stackE }
+};
+const gain = (r, z) => 1 / sqrt((1 - r * r) ** 2 + (2 * z * r) ** 2), lagOf = (r, z) => atan2(2 * z * r, 1 - r * r);
+const resonance = {
+  name: tl('Resonance', 'Risonanza'), yaw: -.25, pitch: .16,
+  params: [slider('r', tl('Drive frequency ÷ natural', 'Frequenza forzante ÷ naturale'), .9, .1, 2.5, .01, ''), slider('z', tl('Damping ratio ζ', 'Smorzamento relativo ζ'), .1, .03, .8, .01, ''), slider('d', tl('Drive movement', 'Spostamento della forzante'), .1, .02, .2, .01, 'm')],
+  solve(p) {
+    const w0 = PI, W = p.r * w0, s = rk4((t, y) => [y[1], -w0 * w0 * (y[0] - p.d * cos(W * t)) - 2 * p.z * w0 * y[1]], [0, 0], 24, 600, 3), M = sample(24, (t, i) => ({ x: s.y[i][0], v: s.y[i][1], d: p.d * cos(W * t) }), 600);
+    M.pw = M.v.map((v, i) => w0 * w0 * M.d[i] * v); return Object.assign(M, { W, amp: p.d * gain(p.r, p.z), lag: lagOf(p.r, p.z), top: Math.max(...M.x.map(abs)) });
+  },
+  view: (M) => { const k = Math.max(.6, M.top * 1.1); return { a: [-k - 1.4, -.05, -.4], b: [k + .3, .75, .4] }; },
+  scene(G) {
+    const fl = G.floor(), wall = G.box3(C.f), s = G.spring('#a3abb3', 14), b = G.box3(C.w), v = G.arrow(C.v, R`\vec v`), l = G.label(tl('driven end', 'estremo mosso'), true);
+    return { set(M) { fl.set(G.box.a[0], G.box.b[0], -.4, .4); M.vm = Math.max(...M.v.map(abs), .01); }, at(t, M) { const x = val(M.x, t, M), k = Math.max(.6, M.top * 1.1), w = -k - 1.1 + val(M.d, t, M); wall.set([w, .25, 0], [.1, .5, .5]); l.at = [w, .6, 0]; b.set([x, .14, 0], [.28, .28, .28]); s.put([w + .05, .14, 0], [x - .14, .14, 0], .07); v.set([x, .36, 0], [val(M.v, t, M) / M.vm * 14 * G.u, 0, 0]); } };
+  },
+  flag: (M, t) => ({ at: [val(M.x, t, M), .3, 0], t: `${num(val(M.x, t, M) * 100, 0)} cm` }),
+  note: (M, p) => tl(`The end moves by ${num(p.d * 100, 0)} cm and the mass settles to ${num(M.amp * 100, 0)} cm, ${sig(M.amp / p.d)} times as much. The early beats die out and only the drive’s own rhythm is left.`, `L’estremo si muove di ${num(p.d * 100, 0)} cm e la massa si assesta a ${num(M.amp * 100, 0)} cm, ${sig(M.amp / p.d)} volte tanto. I battimenti iniziali si spengono e resta solo il ritmo della forzante.`),
+  charts: [{ t: tl('Position', 'Posizione'), series: [{ n: tl('Driven end', 'Estremo mosso'), c: C.f, get: M => M.d }, { n: tl('Mass', 'Massa'), c: C.w, get: M => M.x }], u: 'm', tex: R`$\ddot x+2\zeta\omega_0\dot x+\omega_0^2x=\omega_0^2x_d$` }, { t: tl('Velocity', 'Velocità'), u: 'm/s', c: C.v, get: M => M.v, tex: R`$v=\dot x$` },
+    { t: tl('Power fed in', 'Potenza fornita'), u: 'W/kg', c: C.f, get: M => M.pw, tex: R`$P=F_{drive}\,v$` },
+    { t: tl('Lag behind the drive', 'Ritardo sulla forzante'), u: '°', c: C.h, fn: (M, p) => ({ x: range(0, 2.5, 200), s: [{ y: range(0, 2.5, 200, r => lagOf(r, p.z) / DEG), c: C.h }], yr: [0, 180] }), dot: (M, t, p) => [p.r, M.lag / DEG], tex: tl(R`Always $90°$ at resonance.`, R`Sempre $90°$ alla risonanza.`) }],
+  budget: { h: tl('Drive it at its own rhythm and it grows', 'Spingila al suo ritmo e cresce'), lead: tl('Near the natural frequency the push is always in step with the velocity, so it adds energy on every cycle. Only damping limits how big the motion gets.', 'Vicino alla frequenza naturale la spinta è sempre a tempo con la velocità, quindi aggiunge energia a ogni ciclo. Solo lo smorzamento limita l’ampiezza.'), foot: false, cols: [tl('Here', 'Qui'), tl('At resonance', 'Alla risonanza')],
+    rows: [{ n: tl('settled swing, cm', 'ampiezza finale, cm'), c: C.w, cells: (M, t, p) => [num(M.amp * 100, 1), num(p.d * 100 * gain(1, p.z), 1)] }, { n: tl('times the drive', 'volte la forzante'), c: C.f, cells: (M, t, p) => [sig(gain(p.r, p.z)), sig(gain(1, p.z))] }, { n: tl('lag', 'ritardo'), c: C.h, cells: M => [num(M.lag / DEG, 0) + '°', '90°'] }],
+    big: { t: tl('Swing ÷ drive movement, against drive frequency ÷ natural', 'Ampiezza ÷ forzante, in funzione di frequenza forzante ÷ naturale'), c: C.w, fn: (M, p) => ({ x: range(0, 2.5, 300), s: [{ n: tl('Your damping', 'Il tuo smorzamento'), y: range(0, 2.5, 300, r => gain(r, p.z)), c: C.w }, { n: tl('Heavy damping, ζ = 0.5', 'Smorzamento forte, ζ = 0,5'), y: range(0, 2.5, 300, r => gain(r, .5)), c: C.g }] }), dot: (M, t, p) => [p.r, gain(p.r, p.z)] } }
+};
+const pendulum = {
+  name: tl('Pendulum', 'Pendolo'), yaw: -.25, pitch: .1,
+  params: [slider('L', tl('Length', 'Lunghezza'), 1.5, .3, 4, .05, 'm'), slider('a', tl('Starting angle', 'Angolo iniziale'), 60, 2, 175, 1, '°'), slider('m', tl('Mass', 'Massa'), 1, .1, 5, .1, 'kg')],
+  solve(p) {
+    const A = p.a * DEG, small = 2 * PI * sqrt(p.L / g0), Tr = swing(small, A), s = rk4((t, y) => [y[1], -g0 / p.L * sin(y[0])], [A, 0], 2 * Tr, 500, 6), W = p.m * g0;
+    const M = sample(s.T, (t, i) => { const [q, w] = s.y[i], v = p.L * w; return { q, d: q / DEG, sm: p.a * cos(2 * PI * t / small), v: abs(v), Te: W * cos(q) + p.m * v * v / p.L, K: p.m * v * v / 2, U: W * p.L * (1 - cos(q)) }; }, 500); return Object.assign(M, { small, Tr, W });
+  },
+  view: (M, p) => { const x = p.a > 90 ? 1 : sin(p.a * DEG), k = p.L; return { a: [-Math.max(x, .5) * k * 1.08, -k * 1.1, -.2 * k], b: [Math.max(x, .5) * k * 1.08, p.a > 90 ? -k * cos(p.a * DEG) + .08 * k : .06 * k, .2 * k] }; },
+  scene(G) {
+    const r = G.rod('#a3abb3', .3), b = G.ball(C.w), pin = G.ball('#77818a'), tr = G.path('#3b4249', .16), Tn = G.arrow(C.f, R`\vec T`), W = G.arrow(C.h, R`m\vec g`), v = G.arrow(C.v, R`\vec v`), pos = (p, q) => [p.L * sin(q), -p.L * cos(q), 0];
+    return { set(M, p) { pin.set([0, 0, 0], G.u); tr.set(range(-p.a * DEG, p.a * DEG, 120, q => pos(p, q))); M.Fm = Math.max(...M.Te.map(abs), M.W); M.vm = Math.max(...M.v); },
+      at(t, M, p) { const q = val(M.q, t, M), o = pos(p, q), k = 18 * G.u / M.Fm; r.set([0, 0, 0], o); b.set(o, (1.5 + .5 * cbrt(p.m)) * G.u); W.set(o, [0, -M.W * k, 0]); Tn.set(o, mul(pos(p, q), -val(M.Te, t, M) * k / p.L)); const e = Math.min(M.N - 1, Math.floor(t / M.T * M.N)), s = sign(M.q[e + 1] - M.q[e]); v.set(o, mul([cos(q), sin(q), 0], s * val(M.v, t, M) * 15 * G.u / M.vm)); } };
+  },
+  flag: (M, t, p) => { const q = val(M.q, t, M); return { at: [p.L * sin(q), -p.L * cos(q), 0], t: `${num(q / DEG, 0)}° · ${num(val(M.v, t, M), 1)} m/s` }; },
+  grips: [{ n: tl('Starting position', 'Posizione iniziale'), at: (M, p) => [p.L * sin(p.a * DEG), -p.L * cos(p.a * DEG), 0], drag(p, q) { p.L = hypot(q[0], q[1]); p.a = abs(atan2(q[0], -q[1])) / DEG; }, say: p => tl(`${num(p.L, 2)} m at ${num(p.a, 0)}°`, `${num(p.L, 2)} m a ${num(p.a, 0)}°`) }],
+  note: M => tl(`One swing takes ${num(M.Tr, 2)} s. The small-angle formula says ${num(M.small, 2)} s, so it is off by ${num((M.Tr / M.small - 1) * 100, 1)}%. Drag the bob’s starting point to change length and angle.`, `Un’oscillazione dura ${num(M.Tr, 2)} s. La formula per piccoli angoli dà ${num(M.small, 2)} s, con un errore del ${num((M.Tr / M.small - 1) * 100, 1)}%. Trascina la massa per cambiare lunghezza e angolo.`),
+  charts: [{ t: tl('Angle', 'Angolo'), series: [{ n: tl('Small-angle formula', 'Formula per piccoli angoli'), c: C.g, get: M => M.sm }, { n: tl('True motion', 'Moto reale'), c: C.w, get: M => M.d }], u: '°', tex: R`$\ddot\theta=-\dfrac gL\sin\theta$` }, { t: tl('Speed', 'Velocità'), u: 'm/s', c: C.v, get: M => M.v, tex: R`$v=\sqrt{2gL(\cos\theta-\cos\theta_0)}$` }, { t: tl('Rod tension', 'Tensione dell’asta'), u: 'N', c: C.f, get: M => M.Te, refs: M => [{ y: M.W, n: tl('weight', 'peso') }], tex: R`$T=mg\cos\theta+\dfrac{mv^2}{L}$` },
+    { t: tl('Period against starting angle', 'Periodo e angolo iniziale'), u: 's', c: C.h, fn: (M, p) => ({ x: range(0, 176, 176), xu: '°', s: [{ y: range(0, 176, 176, a => swing(M.small, a * DEG)), c: C.h }] }), dot: (M, t, p) => [p.a, M.Tr], tex: tl(R`$T\approx2\pi\sqrt{L/g}$ for small swings`, R`$T\approx2\pi\sqrt{L/g}$ per piccole oscillazioni`) }],
+  budget: { h: tl('Height becomes speed, and speed becomes height', 'La quota diventa velocità, e la velocità quota'), lead: tl('The rod pulls at right angles to the motion, so it does no work at all. Only gravity trades energy, and the total never changes.', 'L’asta tira ad angolo retto rispetto al moto, quindi non compie lavoro. Solo la gravità scambia energia, e il totale non cambia mai.'), u: 'J', rows: energyRows(M => M.K, M => M.U), big: stackE }
+};
+const lncosh = z => (z = abs(z), z - Math.LN2 + Math.log1p(exp(-2 * z)));
+const drag = {
+  name: tl('Falling through air', 'Caduta in aria'), yaw: -.3, pitch: .08,
+  params: [slider('m', tl('Mass', 'Massa'), 80, 1, 100, 1, 'kg'), slider('A', tl('Drag area (C·A)', 'Area di resistenza (C·A)'), .7, .02, 2, .01, 'm²'), slider('h', tl('Drop height', 'Altezza di caduta'), 400, 20, 1000, 10, 'm')],
+  solve(p) {
+    const vt = sqrt(2 * p.m * g0 / 1.225 / p.A), X = g0 * p.h / vt / vt, end = vt / g0 * (X > 20 ? X + Math.LN2 : Math.acosh(exp(X))), W = p.m * g0;
+    const M = sample(end, t => { const v = vt * Math.tanh(g0 * t / vt), y = Math.max(0, p.h - vt * vt / g0 * lncosh(g0 * t / vt)); return { v, y, free: Math.max(0, p.h - g0 * t * t / 2), D: W * (v / vt) ** 2, net: W * (1 - (v / vt) ** 2), K: p.m * v * v / 2, U: W * y }; });
+    M.Q = M.K.map((k, i) => W * p.h - k - M.U[i]); return Object.assign(M, { vt, W, tf: sqrt(2 * p.h / g0) });
+  },
+  view: (M, p) => ({ a: [-p.h * .45, 0, -p.h * .1], b: [p.h * .45, p.h * 1.04, p.h * .1] }),
+  scene(G) {
+    const fl = G.floor(), pole = G.rod('#59626a', .2), a = G.ball(C.w), b = G.ball(C.g), W = G.arrow(C.h, R`m\vec g`), D = G.arrow(C.f, R`\vec D`), la = G.label(tl('in air', 'in aria'), true), lb = G.label(tl('in a vacuum', 'nel vuoto'), true);
+    return { set(M, p) { fl.set(-p.h * .45, p.h * .45, -p.h * .15, p.h * .15); pole.set([0, 0, 0], [0, p.h, 0]); },
+      at(t, M, p) { const u = G.u, y = val(M.y, t, M) + 1.6 * u, o = [-11 * u, y, 0], q = [11 * u, val(M.free, t, M) + 1.6 * u, 0], k = 13 * u / M.W; a.set(o, 1.6 * u); b.set(q, 1.6 * u); W.set(o, [0, -M.W * k, 0]); D.set(o, [0, val(M.D, t, M) * k, 0]); la.at = add(o, [-8 * u, 0, 0]); lb.at = add(q, [11 * u, 0, 0]); } };
+  },
+  flag: (M, t, p, u) => ({ at: [-11 * u, val(M.y, t, M), 0], t: `${num(val(M.v, t, M), 1)} m/s` }), speed: 1,
+  note: M => tl(`Terminal speed is ${sig(M.vt)} m/s (${num(M.vt * 3.6, 0)} km/h), where drag equals weight. The fall takes ${sig(M.T)} s, against ${sig(M.tf)} s with no air.`, `La velocità limite è ${sig(M.vt)} m/s (${num(M.vt * 3.6, 0)} km/h), quando la resistenza uguaglia il peso. La caduta dura ${sig(M.T)} s, contro ${sig(M.tf)} s senza aria.`),
+  charts: [{ t: tl('Height', 'Altezza'), series: [{ n: tl('In a vacuum', 'Nel vuoto'), c: C.g, get: M => M.free }, { n: tl('In air', 'In aria'), c: C.w, get: M => M.y }], u: 'm', tex: R`$m\dot v=mg-\tfrac12\rho C\!A\,v^2$` }, { t: tl('Speed', 'Velocità'), u: 'm/s', c: C.v, get: M => M.v, refs: M => [{ y: M.vt, n: tl('terminal speed', 'velocità limite') }], tex: R`$v=v_t\tanh(gt/v_t)$` }, { t: tl('Drag', 'Resistenza dell’aria'), u: 'N', c: C.f, get: M => M.D, refs: M => [{ y: M.W, n: tl('weight', 'peso') }], tex: R`$D=\tfrac12\rho C\!A\,v^2$` }, { t: tl('Net force', 'Forza risultante'), u: 'N', c: C.f, get: M => M.net, tex: R`$\textstyle\sum F=mg-D=ma$` }],
+  budget: { h: tl('Near terminal speed, all the height becomes heat', 'Vicino alla velocità limite tutta la quota diventa calore'), lead: tl('At first gravity’s work goes into motion. Once drag balances weight the speed stops growing, and every further metre only warms the air.', 'All’inizio il lavoro della gravità va in moto. Quando la resistenza bilancia il peso la velocità non cresce più, e ogni altro metro scalda soltanto l’aria.'), u: 'J', rows: energyRows(M => M.K, M => M.U, M => M.Q), big: stackE }
+};
+Lab({
+  id: 'dynamics', modes: [slope, springMode, resonance, pendulum, drag],
+  theory: [
+    { h: tl('Newton’s three laws', 'Le tre leggi di Newton'), f: tl(R`\sum\vec F=0\Rightarrow\vec v=\text{const},\qquad \sum\vec F=m\vec a,\qquad \vec F_{AB}=-\vec F_{BA}`, R`\sum\vec F=0\Rightarrow\vec v=\text{cost},\qquad \sum\vec F=m\vec a,\qquad \vec F_{AB}=-\vec F_{BA}`), p: tl('With no net force the velocity does not change. A net force changes it in proportion to the mass. Forces come in pairs that act on two different bodies. All three hold in inertial frames.', 'Se la forza risultante è nulla la velocità non cambia. Una forza risultante produce un’accelerazione inversamente proporzionale alla massa. Le forze si presentano in coppie che agiscono su due corpi diversi. Tutte e tre valgono nei sistemi inerziali.') },
+    { h: tl('Momentum and impulse', 'Quantità di moto e impulso'), f: R`\vec p=m\vec v,\qquad \sum\vec F=\frac{d\vec p}{dt},\qquad \vec J=\int_{t_1}^{t_2}\!\vec F\,dt=\Delta\vec p`, p: tl('This is the more general form of the second law. A small force acting for long can match a large one acting briefly.', 'È la forma più generale della seconda legge. Una forza piccola che agisce a lungo può eguagliare una forza grande e breve.') },
+    { h: tl('Friction', 'Attrito'), f: R`|\vec f_s|\le\mu_sN,\qquad |\vec f_k|=\mu_kN,\qquad \tan\theta_c=\mu_s`, p: R`Static friction takes whatever value is needed, up to a limit. Sliding friction has a fixed size and opposes the motion.`, why: [R`On a slope at rest, the forces along and across it balance.`, R`=f_s=mg\sin\theta,\qquad N=mg\cos\theta`, tl(R`Slipping starts when $f_s=\mu_sN$, and the mass cancels.`, R`Lo scivolamento inizia quando $f_s=\mu_sN$, e la massa si semplifica.`), R`=\mu_s=\tan\theta_c`] },
+    { h: tl('The work–energy theorem', 'Teorema delle forze vive (lavoro–energia)'), f: R`W=\int_A^B\vec F\cdot d\vec r=\tfrac12mv_B^2-\tfrac12mv_A^2`, p: tl('The total work of all forces equals the change in kinetic energy. It holds for every force, friction included.', 'Il lavoro totale di tutte le forze è uguale alla variazione di energia cinetica. Vale per ogni forza, attrito compreso.'), why: [tl(R`Use $\vec F=m\,d\vec v/dt$ and $d\vec r=\vec v\,dt$.`, R`Usa $\vec F=m\,d\vec v/dt$ e $d\vec r=\vec v\,dt$.`), R`=W=\int m\frac{d\vec v}{dt}\cdot\vec v\,dt=\int d\!\left(\tfrac12mv^2\right)`] },
+    { h: tl('Conservative forces and potential energy', 'Forze conservative ed energia potenziale'), f: R`\oint\vec F\cdot d\vec r=0\;\Leftrightarrow\;\vec F=-\nabla U`, p: tl(R`If the work does not depend on the route, a potential energy exists: $U=mgh$ for weight and $U=\tfrac12kx^2$ for a spring. Friction has none.`, R`Se il lavoro non dipende dal percorso esiste un’energia potenziale: $U=mgh$ per il peso e $U=\tfrac12kx^2$ per una molla. L’attrito non ne ha.`) },
+    { h: tl('Conservation of mechanical energy', 'Conservazione dell’energia meccanica'), f: tl(R`K+U=\text{const},\qquad \Delta(K+U)=W_{nc}`, R`K+U=\text{cost},\qquad \Delta(K+U)=W_{nc}`), p: tl('When only conservative forces do work, the total stays fixed. Otherwise it changes by exactly the work of the non-conservative forces.', 'Quando lavorano solo forze conservative il totale resta costante. Altrimenti cambia esattamente del lavoro delle forze non conservative.'), why: [tl('Split the total work into two parts and use the work–energy theorem.', 'Dividi il lavoro totale in due parti e usa il teorema delle forze vive.'), R`=\Delta K=W_c+W_{nc}=-\Delta U+W_{nc}`] },
+    { h: tl('Damped oscillator', 'Oscillatore smorzato'), f: R`x=A\,e^{-\gamma t}\cos(\omega' t+\varphi),\quad \gamma=\frac{c}{2m},\;\;\omega'=\sqrt{\omega_0^2-\gamma^2}`, p: tl(R`This is for light damping, $\gamma<\omega_0$. At $\gamma=\omega_0$ the swinging disappears (critical damping).`, R`Vale per smorzamento debole, $\gamma<\omega_0$. A $\gamma=\omega_0$ l’oscillazione scompare (smorzamento critico).`) },
+    { h: tl('Resonance', 'Risonanza'), f: R`A(\Omega)=\frac{F_0/m}{\sqrt{(\omega_0^2-\Omega^2)^2+4\gamma^2\Omega^2}}`, p: tl(R`After the start-up fades, the mass moves at the drive frequency $\Omega$. The peak sits at $\Omega=\sqrt{\omega_0^2-2\gamma^2}$, just under $\omega_0$ for light damping.`, R`Finito il transitorio, la massa si muove alla frequenza $\Omega$ della forzante. Il picco è a $\Omega=\sqrt{\omega_0^2-2\gamma^2}$, appena sotto $\omega_0$ se lo smorzamento è debole.`) },
+    { h: tl('Angular momentum of a point', 'Momento angolare di un punto'), f: R`\vec L=\vec r\times m\vec v,\qquad \frac{d\vec L}{dt}=\vec r\times\vec F=\vec M`, p: tl(R`For a pendulum, $L=mL_0^2\dot\theta$ and the weight’s torque is $-mgL_0\sin\theta$. That gives the pendulum equation in one line.`, R`Per un pendolo $L=mL_0^2\dot\theta$ e il momento del peso è $-mgL_0\sin\theta$. L’equazione del pendolo segue in una riga.`) },
+    { h: tl('The simple pendulum', 'Il pendolo semplice'), f: R`\ddot\theta+\frac gL\sin\theta=0\;\xrightarrow{\;\theta\ll1\;}\;T=2\pi\sqrt{\frac Lg}`, p: tl(R`For small swings $\sin\theta\approx\theta$ and the motion is harmonic. Neither the mass nor the size of the swing matters, until the swing gets large.`, R`Per piccole oscillazioni $\sin\theta\approx\theta$ e il moto è armonico. Non contano né la massa né l’ampiezza, finché l’oscillazione non diventa grande.`) }
+  ],
+  quiz: [
+    { q: tl('You double the mass of the block on the slope. Does it now start to slip at a different angle?', 'Raddoppi la massa del blocco sul piano. Ora comincia a scivolare a un angolo diverso?'), o: [tl('Yes, sooner', 'Sì, prima'), tl('Yes, later', 'Sì, dopo'), tl('No, the same', 'No, allo stesso')], a: 2, m: 0, p: { m: 10 }, say: M => tl(`Weight and friction both double, so mass cancels. The critical angle is still $\\arctan\\mu_s$, which is <b>${num(M.crit, 1)}°</b>.`, `Peso e attrito raddoppiano entrambi, quindi la massa si semplifica. L’angolo critico resta $\\arctan\\mu_s$, cioè <b>${num(M.crit, 1)}°</b>.`) },
+    { q: tl('Why does the block come back down slower than it was pushed up?', 'Perché il blocco torna giù più lento di come è stato spinto su?'), o: [tl('Gravity is weaker going down', 'In discesa la gravità è più debole'), tl('Friction took energy both ways', 'L’attrito ha preso energia due volte'), tl('It does not', 'Non è vero')], a: 1, m: 0, p: { a: 40, ms: .3, mk: .25, v: 6 }, say: M => tl(`Friction opposes the motion both ways. It turned <b>${sig(M.Q.at(-1))} J</b> into heat over the whole trip.`, `L’attrito si oppone al moto in entrambi i versi. In tutto il tragitto ha trasformato in calore <b>${sig(M.Q.at(-1))} J</b>.`) },
+    { q: tl('You stretch a spring twice as far before letting go. What happens to the period?', 'Allunghi una molla il doppio prima di lasciarla. Che cosa succede al periodo?'), o: [tl('It doubles', 'Raddoppia'), tl('It stays the same', 'Resta uguale'), tl('It halves', 'Si dimezza')], a: 1, m: 1, p: { x: .8, c: 0 }, say: M => tl(`The force is twice as big over twice the distance. The period stays at <b>${sig(2 * PI / M.w0)} s</b>, while the energy is 4 times larger.`, `La forza è doppia su una distanza doppia. Il periodo resta <b>${sig(2 * PI / M.w0)} s</b>, mentre l’energia è 4 volte maggiore.`) },
+    { q: tl('You drive an oscillator far above its natural frequency. How does the mass respond?', 'Forzi un oscillatore ben oltre la sua frequenza naturale. Come risponde la massa?'), o: [tl('Hardly moves, opposite to the drive', 'Si muove appena, in opposizione'), tl('Moves with the drive', 'Si muove insieme alla forzante'), tl('Moves more than the drive', 'Si muove più della forzante')], a: 0, m: 2, p: { r: 2.4 }, say: (M, p) => tl(`It cannot keep up. It moves only <b>${sig(M.amp / p.d)}</b> times the drive and lags by <b>${num(M.lag / DEG, 0)}°</b>.`, `Non riesce a starle dietro. Si muove solo <b>${sig(M.amp / p.d)}</b> volte la forzante, con un ritardo di <b>${num(M.lag / DEG, 0)}°</b>.`) },
+    { q: tl('At the bottom of a swing released from 90°, how large is the tension?', 'Un pendolo parte da 90°. Quanto vale la tensione nel punto più basso?'), o: [tl('Equal to the weight', 'Pari al peso'), tl('Twice the weight', 'Il doppio del peso'), tl('Three times the weight', 'Il triplo del peso')], a: 2, m: 3, p: { a: 90 }, say: M => tl(`One weight to hold it up, and two more to bend its path. The peak is <b>${sig(Math.max(...M.Te))} N</b> for a weight of <b>${sig(M.W)} N</b>.`, `Un peso per reggerlo e altri due per curvare la traiettoria. Il picco è <b>${sig(Math.max(...M.Te))} N</b> per un peso di <b>${sig(M.W)} N</b>.`) },
+    { q: tl('A skydiver opens a parachute with more drag area. What sets the new steady speed?', 'Un paracadutista apre il paracadute e aumenta l’area. Che cosa fissa la nuova velocità costante?'), o: [tl('Drag equals weight', 'La resistenza uguaglia il peso'), tl('Drag disappears', 'La resistenza scompare'), tl('Gravity gets weaker', 'La gravità diminuisce')], a: 0, m: 4, p: { A: 2 }, say: M => tl(`The speed changes until drag matches weight again. With 2 m² that is <b>${sig(M.vt)} m/s</b>, and it falls as $1/\\sqrt{A}$.`, `La velocità cambia finché la resistenza torna uguale al peso. Con 2 m² è <b>${sig(M.vt)} m/s</b>, e diminuisce come $1/\\sqrt{A}$.`) }
+  ],
+  fine: tl('Bodies are treated as points with no rotation. The slope block starts 3 m from the bottom. Air density is 1.225 kg/m³ and is taken as constant with height.', 'I corpi sono trattati come punti, senza rotazione. Il blocco parte a 3 m dal fondo del piano. La densità dell’aria è 1,225 kg/m³ ed è considerata costante con la quota.')
+});
+</script>
+</body>
+</html>

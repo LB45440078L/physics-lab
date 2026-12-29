@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mechanics of fluids</title>
+<meta name="claude:search" content="Interactive 3D physics lab for Bernoulli's principle and the continuity equation. Drag grips on a glass pipe to change its diameter and height while flow arrows speed up and slow down, and read live charts of pressure, speed, area, flow rate and energy along the pipe. Black theme, with presets, friction, fluids, a sections table and short predict-then-check questions. Also a Venturi tube or fluid dynamics simulator.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=STIX+Two+Text:ital@0;1&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="lab.css">
+<style>
+:root{color-scheme:dark;--bg:#000;--ink:#f2f4f6;--soft:#a3abb3;--line:#23282d;--panel:#0d0f11;
+--speed:#338ced;--press:#e76624;--high:#00a888;--lost:#5d656d;--warn:#fbb315;--plain:#d5dade}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}
+h1{font-size:24px;font-weight:600;line-height:1.1}
+h2{font-size:clamp(26px,3vw,34px);font-weight:500;line-height:1.1;text-wrap:balance}
+h3{font-size:16px;font-weight:600}
+i,.eq{font-family:"STIX Two Text",Georgia,serif}
+.w{max-width:1360px;margin-inline:auto;padding-inline:max(16px,2.4vw)}
+button,select,input{font:inherit;color:inherit}
+button,select{min-height:44px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 14px;cursor:pointer}
+button:hover,select:hover{border-color:#4a525a}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+input[type=range]{width:100%;height:44px;margin:0;background:none;appearance:none;-webkit-appearance:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(var(--ink),var(--ink)) 0/var(--f,50%) 100% no-repeat #2b3136}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:#2b3136}
+input[type=range]::-moz-range-progress{height:4px;border-radius:2px;background:var(--ink)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-8px;border-radius:50%;background:var(--ink);border:0}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--ink);border:0}
+
+header{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;padding-block:14px}
+header h1{margin-right:auto}
+.row{display:flex;gap:8px;overflow-x:auto;padding:3px;scrollbar-width:none}
+.row>*{flex:none}
+[aria-pressed=true]{background:var(--ink);color:#000;border-color:var(--ink)}
+.sq{width:44px;padding:0;display:inline-grid;place-items:center}
+svg.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+#ctl{display:grid;grid-template-columns:1.3fr 1.3fr 1fr 1fr;gap:4px 28px;padding-bottom:10px}
+#ctl label{display:block;font-size:14px;color:var(--soft)}
+#ctl output{float:right;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+#ctl select{width:100%;margin-block:2px;font-size:16px;color:var(--ink)}
+
+#stage{position:relative;height:clamp(320px,37vw,500px);overflow:hidden;border-block:1px solid var(--line)}
+#stage canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:crosshair}
+.g{position:absolute;left:0;top:0;width:44px;height:44px;margin:-22px 0 0 -22px;padding:0;background:none;border:0;border-radius:50%;touch-action:none;cursor:ns-resize;display:grid;place-items:center}
+.g.z{cursor:move}
+.g::before{content:"";background:#000;border:2px solid var(--ink);transition:transform .12s,background .12s}
+.g.d::before{width:26px;height:10px;border-radius:5px}
+.g.z::before{width:16px;height:16px;border-radius:50%;border-color:var(--high)}
+.g:hover::before,.g:focus-visible::before,.g.on::before{transform:scale(1.2);background:var(--ink)}
+.g.z:hover::before,.g.z:focus-visible::before,.g.z.on::before{background:var(--high)}
+.g span{display:none;position:absolute;left:38px;top:8px;white-space:nowrap;background:#000;border:1px solid var(--line);border-radius:7px;padding:2px 8px;font-size:14px;font-weight:600;pointer-events:none;z-index:3}
+.g.r span{left:auto;right:38px}
+.g:hover,.g:focus-visible,.g.on{z-index:4}
+.g:hover span,.g:focus-visible span,.g.on span{display:block}
+#flag{position:absolute;left:0;top:0;pointer-events:none}
+#flag b{position:absolute;top:10px;left:0;white-space:nowrap;font-weight:600;font-size:15px;background:#000;border:1px solid #3b4249;border-radius:8px;padding:3px 10px;font-variant-numeric:tabular-nums}
+#flag u{position:absolute;top:40px;left:0;width:1px;background:linear-gradient(#3b4249,var(--ink))}
+#view{position:absolute;right:max(16px,2.4vw);bottom:10px;display:flex;gap:6px}
+#note{padding-top:12px;min-height:54px;font-size:15px;line-height:1.4;color:var(--soft);text-wrap:pretty}
+#note.bad{color:var(--ink)}
+#note svg{width:18px;height:18px;stroke:var(--warn);vertical-align:-4px;margin-right:6px}
+
+#four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px 28px;padding-block:6px 8px}
+.ch header{padding:0;gap:0 8px;flex-wrap:nowrap;align-items:baseline}
+.ch h3{margin-right:auto}
+.ch h3::before,.key span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:8px}
+.ch output{font-size:20px;font-weight:600;white-space:nowrap}
+.ch output small,.eqs small{font-size:14px;font-weight:400;color:var(--soft)}
+.ch>svg{display:block;width:100%;height:140px;touch-action:pan-y;cursor:crosshair}
+.ch .eq{margin-top:6px;font-size:15px;color:var(--soft);line-height:1.35}
+svg text{font:13px "Hanken Grotesk",system-ui,sans-serif;fill:var(--soft);font-variant-numeric:tabular-nums}
+.gl{stroke:var(--line)}.zero{stroke:#59626a}
+.pl{stroke:var(--ink);stroke-width:1;opacity:.7}
+
+section{border-top:1px solid var(--line);margin-top:26px;padding-block:clamp(28px,3.4vw,48px)}
+section+section{margin-top:0}
+.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:28px 56px;align-items:start}
+.lead{color:var(--soft);max-width:62ch;margin-top:12px}
+.eqs{width:100%;border-collapse:collapse;margin-top:22px;font-variant-numeric:tabular-nums}
+.eqs th{font-weight:400;text-align:left;padding:10px 0;color:var(--soft)}
+.eqs thead th{color:var(--ink);font-weight:600;border-bottom:1px solid var(--line)}
+.eqs td,.eqs thead th+th{text-align:right;padding:10px 0 10px 12px}
+.eqs td{font-size:20px;font-weight:600}
+.eqs tbody th::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:10px}
+.eqs i{font-size:18px;color:var(--ink);margin-right:8px}
+.eqs tfoot td,.eqs tfoot th{border-top:1px solid #59626a;color:var(--ink)}
+.probe{display:flex;gap:16px;align-items:center;margin-top:14px}
+.probe label{flex:1;font-size:14px;color:var(--soft)}
+#cE>svg{height:390px}
+.key{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:14px;color:var(--soft);margin:6px 0 8px}
+
+.scroll{overflow-x:auto}
+#tab{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin-top:18px}
+#tab th{font-weight:400;font-size:14px;color:var(--soft);text-align:left;padding:8px 14px 8px 0;white-space:nowrap}
+#tab td{border-top:1px solid var(--line);padding:6px 14px 6px 0;white-space:nowrap}
+#tab input{width:92px;height:44px;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:0 10px}
+#tab input:disabled{opacity:.45}
+.head{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
+
+#quiz{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 40px;margin-top:26px}
+.q{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.q>p{text-wrap:pretty}
+.q h3{font-size:18px;font-weight:500;line-height:1.35;text-wrap:balance}
+.q .o{display:flex;flex-wrap:wrap;gap:8px}
+.q .yes{background:var(--ink);color:#000;border-color:var(--ink)}
+.q .no{text-decoration:line-through;color:var(--soft)}
+.q .a{color:var(--soft)}
+.q .a b{color:var(--ink);font-weight:600}
+.fine{color:var(--soft);font-size:14px;max-width:90ch;padding-bottom:40px}
+
+@media(max-width:1060px){#pre{order:3;width:100%}#four{grid-template-columns:repeat(2,minmax(0,1fr))}#ctl{grid-template-columns:1fr 1fr}.two{grid-template-columns:minmax(0,1fr)}#quiz{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){#four,#quiz{grid-template-columns:minmax(0,1fr)}#ctl{gap:4px 16px}#note{min-height:96px}#cE>svg{height:240px}.eqs td{font-size:17px}}
+#stage{background:radial-gradient(ellipse 60% 75% at 50% 58%,#10161c,#000 75%)}
+</style>
+</head>
+<body>
+<script src="topics.js"></script>
+<div class="w">
+<header>
+  <script>document.currentScript.outerHTML = BACK</script><h1>Mechanics of fluids</h1>
+  <div class="row" id="pre" role="group" aria-label="Pipe shapes"></div>
+  <div class="row">
+    <button class="sq" id="undo" aria-label="Undo" title="Undo (Ctrl+Z)"><svg class="ic" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12" transform="translate(0 -3)"/></svg></button>
+    <button class="sq" id="redo" aria-label="Redo" title="Redo (Ctrl+Y)"><svg class="ic" viewBox="0 0 24 24"><path d="m15 7 5 5-5 5m5-5H10a6 6 0 0 0 0 12" transform="translate(0 -3)"/></svg></button>
+    <script>document.currentScript.outerHTML = SWITCH()</script>
+  </div>
+</header>
+<div id="ctl">
+  <label>Flow rate <output id="oq"></output><input type="range" id="q" min="0.1" max="3" step="0.05"></label>
+  <label>Pressure at the inlet <output id="op"></output><input type="range" id="p" min="0" max="200" step="1"></label>
+  <label>Fluid<select id="fluid"></select></label>
+  <label>Friction<select id="rough"><option value="0">None, ideal flow</option><option value="0.05">Smooth steel</option><option value="1">Rusty iron</option><option value="3">Rough concrete</option></select></label>
+</div>
+</div>
+
+<div id="stage">
+  <div id="flag"><u></u><b></b></div>
+  <div id="view">
+    <button class="sq" id="play" aria-label="Pause the flow"></button>
+    <select id="rate" aria-label="Playback speed"><option value="0.25">¼ speed</option><option value="0.5">½ speed</option><option value="1">Real speed</option></select>
+    <button class="sq" id="home" aria-label="Reset the view" title="Reset the view"><svg class="ic" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </div>
+</div>
+
+<div class="w"><p id="note"></p></div>
+<div class="w" id="four">
+  <div class="ch" id="cP" style="--c:var(--press)"><header><h3>Pressure</h3><output></output></header><svg role="img" aria-label="Pressure along the pipe"></svg><p class="eq" id="fp"></p></div>
+  <div class="ch" id="cV" style="--c:var(--speed)"><header><h3>Speed</h3><output></output></header><svg role="img" aria-label="Flow speed along the pipe"></svg><p class="eq"><span data-f="v=Q/A"></span></p></div>
+  <div class="ch" id="cA" style="--c:var(--plain)"><header><h3>Area</h3><output></output></header><svg role="img" aria-label="Cross-section area along the pipe"></svg><p class="eq"><span data-f="A=\pi D^2/4"></span></p></div>
+  <div class="ch" id="cQ" style="--c:var(--plain)"><header><h3>Flow rate</h3><output></output></header><svg role="img" aria-label="Flow rate along the pipe"></svg><p class="eq"><span data-f="Q=Av"></span>, the same at every point</p></div>
+</div>
+
+<div class="w">
+<section class="two">
+  <div>
+    <h2>Energy changes form, the total does not</h2>
+    <p class="lead" id="lead"></p>
+    <table class="eqs">
+      <thead><tr><th>kPa</th><th>Inlet</th><th>Probe</th></tr></thead>
+      <tbody>
+        <tr style="--c:var(--press)"><th><span data-f="p"></span>pressure</th><td id="a0"></td><td id="b0"></td></tr>
+        <tr style="--c:var(--speed)"><th><span data-f="\tfrac12\rho v^2"></span>motion</th><td id="a1"></td><td id="b1"></td></tr>
+        <tr style="--c:var(--high)"><th><span data-f="\rho gh"></span>height</th><td id="a2"></td><td id="b2"></td></tr>
+        <tr style="--c:var(--lost)" id="lossrow"><th>lost to friction</th><td id="a3"></td><td id="b3"></td></tr>
+      </tbody>
+      <tfoot><tr><th>Total</th><td id="a4"></td><td id="b4"></td></tr></tfoot>
+    </table>
+    <div class="probe">
+      <label>Probe position<input type="range" id="probe" min="0" max="16" step="0.05"></label>
+      <button id="follow">Ride the flow</button>
+    </div>
+  </div>
+  <div class="ch" id="cE">
+    <header><h3 style="--c:transparent;margin-left:-18px">Energy along the pipe, as metres of fluid</h3></header>
+    <div class="key"><span style="--c:var(--high)">Height</span><span style="--c:var(--press)">Pressure</span><span style="--c:var(--speed)">Motion</span><span style="--c:var(--lost)" id="klost">Lost to friction</span></div>
+    <svg role="img" aria-label="Height, pressure and speed energy stacked along the pipe"></svg>
+  </div>
+</section>
+
+<section>
+  <div class="head"><h2>Set each section exactly</h2><button id="add">Add a section</button></div>
+  <div class="scroll"><table id="tab"><thead><tr><th>Section</th><th>Position, m</th><th>Diameter, cm</th><th>Height, m</th><th>Area, m²</th><th>Speed, m/s</th><th>Pressure, kPa</th><th></th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section><h2>The ideas behind it</h2><div id="theory"></div></section>
+
+<section>
+  <h2>Predict first, then look</h2>
+  <div id="quiz"></div>
+</section>
+<p class="fine">Pressures are gauge pressures, so 0 kPa is the air outside. The model is steady, one-dimensional, incompressible flow through a 16 m pipe drawn to scale. Friction uses the Darcy–Weisbach equation, and extra losses from sharp bends and sudden widening are left out. Fluids are at about 20 °C.</p>
+<div id="pn"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script>
+if (LANG === 'it') { // the static text of this page
+  const IT = {"Mechanics of fluids": "Meccanica dei fluidi", "Pipe shapes": "Forme del tubo", "Undo": "Annulla", "Undo (Ctrl+Z)": "Annulla (Ctrl+Z)", "Redo": "Ripeti", "Redo (Ctrl+Y)": "Ripeti (Ctrl+Y)", "Flow rate": "Portata", "Pressure at the inlet": "Pressione in ingresso", "Fluid": "Fluido", "Friction": "Attrito", "None, ideal flow": "Nessuno, flusso ideale", "Smooth steel": "Acciaio liscio", "Rusty iron": "Ferro arrugginito", "Rough concrete": "Cemento ruvido", "Pause the flow": "Ferma il flusso", "Playback speed": "Velocità di riproduzione", "¼ speed": "Velocità ¼", "½ speed": "Velocità ½", "Real speed": "Velocità reale", "Reset the view": "Ripristina la vista", "Pressure": "Pressione", "Speed": "Velocità", "Pressure along the pipe": "Pressione lungo il tubo", "Flow speed along the pipe": "Velocità del flusso lungo il tubo", "Cross-section area along the pipe": "Area della sezione lungo il tubo", "Flow rate along the pipe": "Portata lungo il tubo", ", the same at every point": ", uguale in ogni punto", "Energy changes form, the total does not": "L’energia cambia forma, il totale no", "Inlet": "Ingresso", "Probe": "Sonda", "pressure": "pressione", "motion": "moto", "height": "quota", "lost to friction": "persa per attrito", "Total": "Totale", "Probe position": "Posizione della sonda", "Ride the flow": "Segui il flusso", "Energy along the pipe, as metres of fluid": "Energia lungo il tubo, in metri di fluido", "Height": "Quota", "Motion": "Moto", "Lost to friction": "Persa per attrito", "Height, pressure and speed energy stacked along the pipe": "Energia di quota, pressione e velocità lungo il tubo", "Set each section exactly": "Imposta con precisione ogni sezione", "Add a section": "Aggiungi una sezione", "Section": "Sezione", "Position, m": "Posizione, m", "Diameter, cm": "Diametro, cm", "Height, m": "Quota, m", "Speed, m/s": "Velocità, m/s", "Pressure, kPa": "Pressione, kPa", "The ideas behind it": "Le idee fondamentali", "Predict first, then look": "Prima prevedi, poi guarda", "Pressures are gauge pressures, so 0 kPa is the air outside. The model is steady, one-dimensional, incompressible flow through a 16 m pipe drawn to scale. Friction uses the Darcy–Weisbach equation, and extra losses from sharp bends and sudden widening are left out. Fluids are at about 20 °C.": "Le pressioni sono relative, quindi 0 kPa corrisponde all’aria esterna. Il modello è un flusso stazionario, unidimensionale e incomprimibile in un tubo di 16 m disegnato in scala. L’attrito usa l’equazione di Darcy–Weisbach; le perdite aggiuntive dovute a curve strette e allargamenti bruschi non sono incluse. I fluidi sono a circa 20 °C."};
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n; while (n = w.nextNode()) { const k = n.data.trim(); if (IT[k] && n.parentNode.nodeName !== 'SCRIPT') n.data = n.data.replace(k, IT[k]); }
+  document.querySelectorAll('[aria-label],[title]').forEach(e => { for (const a of ['aria-label', 'title']) { const v = IT[e.getAttribute(a)]; if (v) e.setAttribute(a, v); } });
+}
+document.title = tl('Mechanics of fluids', 'Meccanica dei fluidi');
+const tex = (s, big) => { if (LANG === 'it') s = s.replace(/(\d)[.,](?=\d)/g, '$1{,}'); try { return katex.renderToString(s, { throwOnError: false, displayMode: !!big }); } catch { return `<code>${s}</code>`; } };
+const rich = s => s.split('$').map((p, i) => i % 2 ? tex(p) : p).join('');
+{
+  const R = String.raw, THEORY = [
+    { h: tl('Pressure and Pascal’s principle', 'Pressione e principio di Pascal'), f: tl(R`p=\frac{dF_\perp}{dA},\qquad \Delta p\ \text{is passed on equally everywhere}`, R`p=\frac{dF_\perp}{dA},\qquad \Delta p\ \text{si trasmette uguale ovunque}`), p: tl(R`A fluid at rest cannot resist shear, so it pushes at right angles to every surface, equally in all directions. Hydraulic lifts use this: $F_2=F_1\,A_2/A_1$.`, R`Un fluido in quiete non resiste al taglio, quindi spinge perpendicolarmente a ogni superficie, allo stesso modo in tutte le direzioni. Lo sfruttano i sollevatori idraulici: $F_2=F_1\,A_2/A_1$.`) },
+    { h: tl('Stevin’s law: pressure with depth', 'Legge di Stevino: pressione e profondità'), f: R`p(h)=p_0+\rho g h`, p: tl('Pressure depends only on depth, not on the shape of the container. In water it grows by one atmosphere about every 10 m.', 'La pressione dipende solo dalla profondità, non dalla forma del recipiente. In acqua cresce di un’atmosfera circa ogni 10 m.'), why: [tl('A thin slab of fluid at rest is held up by the pressure difference across it.', 'Uno strato sottile di fluido in quiete è sostenuto dalla differenza di pressione tra le sue facce.'), R`=[p(h+dh)-p(h)]\,A=\rho A\,dh\,g\;\Rightarrow\;\frac{dp}{dh}=\rho g`] },
+    { h: tl('Archimedes’ principle', 'Principio di Archimede'), f: tl(R`F_A=\rho_{fluid}\,V_{submerged}\,g`, R`F_A=\rho_{fluido}\,V_{immerso}\,g`), p: tl(R`The upward push equals the weight of the fluid displaced. A body floats with the fraction $\rho_{body}/\rho_{fluid}$ of its volume under the surface.`, R`La spinta verso l’alto è uguale al peso del fluido spostato. Un corpo galleggia con la frazione $\rho_{corpo}/\rho_{fluido}$ del volume sotto la superficie.`), why: [tl('Replace the body with the same volume of fluid. That fluid would be at rest, so the pressure around it must exactly carry its weight. The pressure does not know what is inside.', 'Si sostituisce il corpo con lo stesso volume di fluido. Quel fluido sarebbe in quiete, quindi la pressione intorno ne sostiene esattamente il peso. La pressione non sa che cosa c’è dentro.')] },
+    { h: tl('Continuity', 'Continuità'), f: tl(R`Q=A_1v_1=A_2v_2=\text{const}`, R`Q=A_1v_1=A_2v_2=\text{cost}`), p: tl('In steady flow a fluid that cannot be compressed must leave as fast as it enters. Narrow sections are fast sections.', 'In regime stazionario un fluido incomprimibile deve uscire tanto quanto entra. Dove il tubo è stretto il fluido è veloce.'), why: [tl('The volume that crosses each section in the same time must match.', 'Il volume che attraversa ogni sezione nello stesso tempo deve coincidere.'), R`=A_1v_1\,dt=A_2v_2\,dt`] },
+    { h: tl('Bernoulli’s theorem', 'Teorema di Bernoulli'), f: tl(R`p+\tfrac12\rho v^2+\rho g h=\text{const along a streamline}`, R`p+\tfrac12\rho v^2+\rho g h=\text{cost lungo una linea di flusso}`), p: tl('It is conservation of energy per unit volume, for steady flow with constant density and no viscosity.', 'È la conservazione dell’energia per unità di volume, per un flusso stazionario, a densità costante e senza viscosità.'), why: [tl(R`Follow a volume $dV$ from section 1 to section 2. Pressure does the work, gravity takes its share.`, R`Si segue un volume $dV$ dalla sezione 1 alla sezione 2. La pressione compie il lavoro, la gravità prende la sua parte.`), R`=(p_1-p_2)\,dV=\tfrac12\rho\,dV\,(v_2^2-v_1^2)+\rho\,dV\,g\,(h_2-h_1)`, tl(R`Divide by $dV$ and put each section on its own side.`, R`Si divide per $dV$ e si porta ogni sezione dalla sua parte.`)] },
+    { h: tl('Torricelli’s law', 'Legge di Torricelli'), f: R`v=\sqrt{2gh}`, p: tl('Water leaves a hole in a tank as fast as if it had fallen freely from the surface.', 'L’acqua esce da un foro nel serbatoio con la stessa velocità che avrebbe cadendo liberamente dalla superficie.'), why: [tl('Both the surface and the jet are at air pressure, and the surface of a wide tank hardly moves.', 'La superficie e il getto sono entrambi alla pressione dell’aria, e la superficie di un serbatoio largo quasi non si muove.'), R`=p_0+\rho g h=p_0+\tfrac12\rho v^2`] },
+    { h: tl('Venturi meter', 'Tubo di Venturi'), f: R`Q=A_2\sqrt{\frac{2\,(p_1-p_2)}{\rho\,\left[1-(A_2/A_1)^2\right]}}`, p: tl('Measure the pressure drop in a level throat and you know the flow rate. Continuity and Bernoulli together give this.', 'Misurando il calo di pressione in una strozzatura orizzontale si ricava la portata. È il risultato di continuità e Bernoulli insieme.') },
+    { h: tl('Viscosity and Poiseuille’s law', 'Viscosità e legge di Poiseuille'), f: R`\tau=\eta\,\frac{dv}{dy},\qquad Q=\frac{\pi R^4}{8\,\eta L}\,\Delta p`, p: tl(R`Real fluid layers rub against each other. In slow, smooth flow through a tube, halving the radius cuts the flow 16 times at the same pressure.`, R`Gli strati di un fluido reale strisciano l’uno sull’altro. Nel flusso lento e regolare in un tubo, dimezzare il raggio riduce la portata di 16 volte a parità di pressione.`) },
+    { h: tl('Reynolds number', 'Numero di Reynolds'), f: R`Re=\frac{\rho vD}{\eta}`, p: tl(R`It compares inertia with viscosity. In pipes the flow is smooth (laminar) below about $2300$ and turbulent above about $4000$.`, R`Confronta l’inerzia con la viscosità. Nei tubi il flusso è regolare (laminare) sotto circa $2300$ e turbolento sopra circa $4000$.`) },
+    { h: tl('Friction losses in pipes', 'Perdite di carico nei tubi'), f: tl(R`\Delta p_{loss}=\lambda\,\frac LD\,\tfrac12\rho v^2`, R`\Delta p_{att}=\lambda\,\frac LD\,\tfrac12\rho v^2`), p: tl(R`This is the Darcy–Weisbach equation used by the Friction control. For laminar flow $\lambda=64/Re$, and for turbulent flow it also depends on how rough the wall is.`, R`È l’equazione di Darcy–Weisbach, usata dal comando Attrito. Per il flusso laminare $\lambda=64/Re$; per quello turbolento dipende anche dalla rugosità della parete.`) }
+  ];
+  document.querySelectorAll('[data-f]').forEach(e => e.innerHTML = tex(e.dataset.f));
+  document.getElementById('theory').innerHTML = THEORY.map(t => `<article><h3>${t.h}</h3><div class="f">${tex(t.f, 1)}</div><p>${rich(t.p)}</p>${t.why ? `<details><summary>${tl('Show where it comes from', 'Mostra da dove viene')}</summary>${t.why.map(l => l[0] === '=' ? `<div class="f">${tex(l.slice(1), 1)}</div>` : `<p>${rich(l)}</p>`).join('')}</details>` : ''}</article>`).join('');
+  document.getElementById('pn').innerHTML = pager('fluids');
+}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const L = 16, N = 240, G = 9.81, ATM = 101325;
+const DMIN = .3, DMAX = 1.4, ZMIN = 1, ZMAX = 5, GAP = 1.2;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- physics ---------- */
+const FLUIDS = { // density kg/m³, viscosity Pa·s, vapour pressure Pa, all near 20 °C
+  water: { n: tl('Water', 'Acqua'), rho: 998, mu: 1.0e-3, pv: 2340 },
+  sea: { n: tl('Seawater', 'Acqua di mare'), rho: 1025, mu: 1.08e-3, pv: 2300 },
+  oil: { n: tl('Olive oil', 'Olio d’oliva'), rho: 911, mu: .084, pv: 0 },
+  petrol: { n: tl('Petrol', 'Benzina'), rho: 740, mu: .6e-3, pv: 50000 }
+};
+// Smooth curve through the sections that never overshoots them (monotone cubic, flat ends)
+function curve(xs, ys) {
+  const n = xs.length, m = new Array(n).fill(0), h = [], s = [];
+  for (let i = 0; i < n - 1; i++) { h[i] = xs[i + 1] - xs[i]; s[i] = (ys[i + 1] - ys[i]) / h[i]; }
+  for (let i = 1; i < n - 1; i++) if (s[i - 1] * s[i] > 0) {
+    const a = 2 * h[i] + h[i - 1], b = h[i] + 2 * h[i - 1];
+    m[i] = (a + b) / (a / s[i - 1] + b / s[i]);
+  }
+  return x => {
+    let i = 0; while (i < n - 2 && x > xs[i + 1]) i++;
+    const t = clamp((x - xs[i]) / h[i], 0, 1), t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h[i] * m[i] + (3 * t2 - 2 * t3) * ys[i + 1] + (t3 - t2) * h[i] * m[i + 1];
+  };
+}
+function solve(S) {
+  const f = FLUIDS[S.fluid], xs = S.st.map(s => s.x);
+  const fd = curve(xs, S.st.map(s => s.d)), fz = curve(xs, S.st.map(s => s.z));
+  const o = {}; for (const k of ['x', 'd', 'z', 'a', 'v', 'p', 'loss', 'q', 're', 'tx', 'ty', 'dr', 'vol']) o[k] = new Float64Array(N + 1);
+  const dx = L / N, p1 = S.p * 1000;
+  for (let i = 0; i <= N; i++) { const x = o.x[i] = i * dx; o.d[i] = fd(x); o.z[i] = fz(x); }
+  let prev = 0;
+  for (let i = 0; i <= N; i++) {
+    const a = Math.max(0, i - 1), b = Math.min(N, i + 1), run = (b - a) * dx;
+    const dz = (o.z[b] - o.z[a]) / run, len = Math.hypot(1, dz);
+    o.tx[i] = 1 / len; o.ty[i] = dz / len; o.dr[i] = (o.d[b] - o.d[a]) / 2 / run / len;
+    const D = o.d[i], A = o.a[i] = Math.PI * D * D / 4, v = o.v[i] = S.q / A;
+    o.q[i] = A * v;
+    const Re = o.re[i] = f.rho * v * D / f.mu;
+    let g = 0;
+    if (S.rough > 0) {
+      const lam = Re < 2300 ? 64 / Re : .25 / Math.log10(S.rough / 1000 / (3.7 * D) + 5.74 / Re ** .9) ** 2;
+      g = lam / D * f.rho * v * v / 2;
+    }
+    if (i) {
+      const ds = Math.hypot(dx, o.z[i] - o.z[i - 1]);
+      o.loss[i] = o.loss[i - 1] + (g + prev) / 2 * ds;
+      o.vol[i] = o.vol[i - 1] + (A + o.a[i - 1]) / 2 * ds;
+    }
+    prev = g;
+    o.p[i] = p1 + f.rho * (o.v[0] ** 2 - v * v) / 2 + f.rho * G * (o.z[0] - o.z[i]) - o.loss[i];
+  }
+  o.rho = f.rho; o.limit = f.pv - ATM; o.vtop = Math.max(Math.max(...o.v), 1.9 * Math.min(...o.v)); // brightest arrow: keeps an even pipe mid-blue
+  return o;
+}
+const at = (arr, x) => { const u = clamp(x / L * N, 0, N), i = Math.min(N - 1, u | 0); return arr[i] + (arr[i + 1] - arr[i]) * (u - i); };
+
+/* ---------- state ---------- */
+const st = (...a) => a.map(([x, d, z]) => ({ x, d, z }));
+const PRE = [
+  [tl('Climb and squeeze', 'Salita e strozzatura'), { q: .9, p: 40, st: st([0, 1.1, 1.6], [4.5, 1.1, 1.6], [8, .55, 2.8], [11.5, .7, 3.8], [16, 1, 3.8]) }],
+  ['Venturi', { q: .9, p: 30, st: st([0, 1, 2.8], [4.5, 1, 2.8], [8, .5, 2.8], [11.5, 1, 2.8], [16, 1, 2.8]) }],
+  [tl('Nozzle', 'Ugello'), { q: 1, p: 60, st: st([0, 1.2, 2.8], [6, 1.2, 2.8], [12, .5, 2.8], [16, .5, 2.8]) }],
+  [tl('Widening', 'Allargamento'), { q: .9, p: 20, st: st([0, .5, 2.8], [5, .5, 2.8], [11, 1.2, 2.8], [16, 1.2, 2.8]) }],
+  [tl('Siphon', 'Sifone'), { q: .8, p: 10, st: st([0, .7, 2.2], [3.5, .7, 2.2], [8, .7, 4.6], [12.5, .7, 1.3], [16, .7, 1.3]) }],
+  [tl('Straight', 'Dritto'), { q: .8, p: 40, st: st([0, .8, 2.8], [8, .8, 2.8], [16, .8, 2.8]) }]
+];
+const make = o => JSON.parse(JSON.stringify({ fluid: 'water', rough: 0, ...o }));
+const valid = s => s && FLUIDS[s.fluid] && [s.q, s.p, s.rough].every(Number.isFinite) && Array.isArray(s.st) && s.st.length > 1 && s.st.length < 9 &&
+  s.st.every((k, i) => [k.x, k.d, k.z].every(Number.isFinite) && k.d > 0 && (!i || k.x > s.st[i - 1].x)) && s.st[0].x === 0 && s.st.at(-1).x === L;
+
+let S, M, shown;                 // target state, solved model, eased state on screen
+let past = [], next = [], saved; // undo history
+let probe = 3, follow = !calm, playing = !calm, rate = .5, dirty = true;
+
+function commit() {
+  const j = JSON.stringify(S);
+  if (j === saved) return;
+  past.push(saved); if (past.length > 100) past.shift();
+  next = []; saved = j; keep(); sync();
+}
+function keep() { try { localStorage.setItem('bernoulli-pipe', saved); } catch {} }
+function travel(from, to) { if (!from.length) return; to.push(saved); saved = from.pop(); S = JSON.parse(saved); keep(); sync(); }
+function load(o, x) { S = make(o); if (x != null) park(x); commit(); sync(); }
+function park(x) { probe = clamp(x, 0, L); if (follow) { follow = false; showFollow(); } }
+
+/* ---------- controls ---------- */
+const num = (v, n = 1) => { const t = Math.abs(v).toFixed(n); return (v < 0 && +t ? '−' : '') + (LANG === 'it' ? t.replace('.', ',') : t); };
+$('fluid').innerHTML = Object.entries(FLUIDS).map(([k, f]) => `<option value="${k}">${f.n}</option>`).join('');
+$('pre').innerHTML = PRE.map((p, i) => `<button data-i="${i}">${p[0]}</button>`).join('');
+$('pre').onclick = e => { const i = e.target.dataset.i; if (i) load({ ...PRE[i][1], fluid: S.fluid, rough: S.rough }); };
+for (const k of ['q', 'p']) { $(k).oninput = e => { S[k] = +e.target.value; sync(); }; $(k).onchange = commit; }
+$('fluid').onchange = e => { S.fluid = e.target.value; commit(); };
+$('rough').onchange = e => { S.rough = +e.target.value; commit(); };
+$('undo').onclick = () => travel(past, next);
+$('redo').onclick = () => travel(next, past);
+addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.target.type === 'number') return;
+  const k = e.key.toLowerCase();
+  if (k === 'z' || k === 'y') { e.preventDefault(); k === 'y' || e.shiftKey ? travel(next, past) : travel(past, next); }
+});
+$('probe').oninput = e => park(+e.target.value);
+$('follow').onclick = () => { follow = !follow; if (follow && !playing) setPlay(true); showFollow(); };
+function showFollow() { $('follow').setAttribute('aria-pressed', follow); }
+function setPlay(v) {
+  playing = v;
+  $('play').setAttribute('aria-label', v ? tl('Pause the flow', 'Ferma il flusso') : tl('Play the flow', 'Avvia il flusso'));
+  $('play').innerHTML = `<svg class="ic" viewBox="0 0 24 24"><path d="${v ? 'M8 5v14M16 5v14' : 'M7 4.5v15l12-7.5z'}"/></svg>`;
+}
+$('play').onclick = () => setPlay(!playing);
+$('rate').value = rate; $('rate').onchange = e => rate = +e.target.value;
+$('add').onclick = () => {
+  let g = 0; S.st.forEach((s, i) => { if (i < S.st.length - 1 && S.st[i + 1].x - s.x > S.st[g + 1].x - S.st[g].x) g = i; });
+  const x = +((S.st[g].x + S.st[g + 1].x) / 2).toFixed(2), m = solve(S);
+  S.st.splice(g + 1, 0, { x, d: +at(m.d, x).toFixed(2), z: +at(m.z, x).toFixed(2) });
+  park(x); commit();
+};
+// Keep a section inside its limits and clear of its neighbours
+function place(i, o) {
+  const s = S.st[i], n = S.st.length;
+  if (Number.isFinite(o.d)) s.d = +clamp(o.d, DMIN, DMAX).toFixed(2);
+  if (Number.isFinite(o.z)) s.z = +clamp(o.z, ZMIN, ZMAX).toFixed(2);
+  if (Number.isFinite(o.x) && i && i < n - 1) s.x = +clamp(o.x, S.st[i - 1].x + GAP, S.st[i + 1].x - GAP).toFixed(2);
+}
+const tb = $('tab').tBodies[0];
+tb.addEventListener('change', e => {
+  const { i, k } = e.target.dataset; if (!k || e.target.value === '') return sync();
+  place(+i, { [k]: +e.target.value / (k === 'd' ? 100 : 1) });
+  park(S.st[i].x); commit(); sync(true);
+});
+tb.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.st.splice(+b.dataset.r, 1); commit(); } });
+
+function sync(force) {
+  dirty = true;
+  for (const [k, u, n] of [['q', ' m³/s', 2], ['p', ' kPa', 0]]) {
+    const r = $(k); r.value = S[k]; r.style.setProperty('--f', (S[k] - r.min) / (r.max - r.min) * 100 + '%');
+    $('o' + k).textContent = num(S[k], n) + u;
+  }
+  $('fluid').value = S.fluid; $('rough').value = S.rough;
+  $('undo').disabled = !past.length; $('redo').disabled = !next.length;
+  const now = JSON.stringify([S.q, S.p, S.st]);
+  [...$('pre').children].forEach((b, i) => b.setAttribute('aria-pressed', JSON.stringify([PRE[i][1].q, PRE[i][1].p, PRE[i][1].st]) === now));
+  const n = S.st.length;
+  if (tb.rows.length !== n) {
+    tb.innerHTML = S.st.map((s, i) => `<tr><td>${i ? i === n - 1 ? tl('Outlet', 'Uscita') : i + 1 : tl('Inlet', 'Ingresso')}</td>` +
+      [['x', .1, 0, L, tl('Position', 'Posizione')], ['d', 1, DMIN * 100, DMAX * 100, tl('Diameter', 'Diametro')], ['z', .1, ZMIN, ZMAX, tl('Height', 'Quota')]].map(([k, step, a, b, l]) =>
+        `<td><input type="number" id="s${i}${k}" data-i="${i}" data-k="${k}" step="${step}" min="${a}" max="${b}" aria-label="${l}${tl(' of section ', ', sezione ')}${i + 1}"${k === 'x' && (!i || i === n - 1) ? ' disabled' : ''}></td>`).join('') +
+      `<td></td><td></td><td></td><td><button class="sq" data-r="${i}" aria-label="${tl('Remove section', 'Rimuovi la sezione')} ${i + 1}"${!i || i === n - 1 ? ' hidden' : ''}><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></td></tr>`).join('');
+  }
+  const m = solve(S);
+  S.st.forEach((s, i) => {
+    const r = tb.rows[i];
+    for (const k of ['x', 'd', 'z']) { const e = $(`s${i}${k}`); if (force || e !== document.activeElement) e.value = k === 'd' ? Math.round(s.d * 100) : +s[k].toFixed(2); }
+    r.cells[4].textContent = num(at(m.a, s.x), 3); r.cells[5].textContent = num(at(m.v, s.x), 2); r.cells[6].textContent = num(at(m.p, s.x) / 1000);
+  });
+  $('add').disabled = n > 7 || !S.st.some((s, i) => i < n - 1 && S.st[i + 1].x - s.x >= 2 * GAP);
+  const real = S.rough > 0;
+  $('fp').innerHTML = tex(String.raw`p=p_1+\tfrac12\rho(v_1^2-v^2)+\rho g(h_1-h)${real ? tl('-p_{loss}', '-p_{att}') : ''}`);
+  $('lossrow').hidden = $('klost').hidden = !real;
+  $('lead').textContent = real
+    ? tl('Friction turns some of the energy into heat. The other three terms now add up to less the further you go, but the total still balances once the loss is counted.', 'L’attrito trasforma parte dell’energia in calore. Gli altri tre termini danno una somma sempre minore lungo il tubo, ma contando la perdita il totale torna.')
+    : tl('Bernoulli’s theorem says that pressure, motion and height share one fixed budget. If one grows, the others must shrink by the same amount.', 'Il teorema di Bernoulli dice che pressione, moto e quota si dividono un bilancio fisso. Se uno cresce, gli altri devono diminuire della stessa quantità.');
+  if (Math.min(...m.p) < -1) $('lead').textContent += tl(' Where the orange line dips below the green one, the pressure is lower than the air outside.', ' Dove la linea arancione scende sotto quella verde, la pressione è minore di quella dell’aria esterna.');
+  let a = -1, b = -1;
+  for (let i = 0; i <= N; i++) if (m.p[i] < m.limit) { if (a < 0) a = m.x[i]; b = m.x[i]; }
+  const nt = $('note'); nt.className = a >= 0 ? 'bad' : '';
+  nt.innerHTML = a >= 0
+    ? `<svg class="ic" viewBox="0 0 24 24"><path d="M12 4 2.5 20h19zM12 10v5M12 17.6v.1"/></svg>${tl(`From ${num(a)} to ${num(b)} m the pressure is too low for the fluid to stay liquid. Real ${FLUIDS[S.fluid].n.toLowerCase()} would boil here (cavitation), so these numbers no longer hold.`, `Da ${num(a)} a ${num(b)} m la pressione è troppo bassa perché il fluido resti liquido. Nella realtà qui bollirebbe (cavitazione), quindi questi numeri non valgono più.`)}`
+    : tl('Drag a white grip to change the width and a green one to change the height. Drag the background to turn the pipe. The walls glow orange where pressure is highest.', 'Trascina un cursore bianco per cambiare la larghezza e uno verde per cambiare la quota. Trascina lo sfondo per girare il tubo. Le pareti si accendono di arancione dove la pressione è massima.');
+  grips();
+}
+
+/* ---------- charts ---------- */
+function nice(lo, hi, n = 4) {
+  if (hi - lo < 1e-9) hi = lo + 1;
+  const raw = (hi - lo) / n, e = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].find(k => k * e >= raw * .999) * e;
+  return { lo: Math.floor(lo / step + 1e-9) * step, hi: Math.ceil(hi / step - 1e-9) * step, step };
+}
+class Chart {
+  constructor(id, o) {
+    Object.assign(this, o); this.box = $(id); this.svg = this.box.querySelector('svg'); this.out = this.box.querySelector('output');
+    const go = e => { const r = this.svg.getBoundingClientRect(); park((e.clientX - r.left - this.l) / (r.width - this.l - 10) * L); };
+    this.l = 44; this.svg.addEventListener('pointermove', go); this.svg.addEventListener('pointerdown', go);
+  }
+  X(x) { return this.l + x / L * (this.W - this.l - 10); }
+  Y(y) { return 10 + (this.hi - y) / (this.hi - this.lo) * (this.H - 34); }
+  draw(m) {
+    this.W = this.svg.clientWidth; this.H = this.svg.clientHeight; if (!this.W) return;
+    const ys = this.get(m), all = ys.flatMap(a => Array.from(a)), r = nice(Math.min(0, ...all), Math.max(this.min || 0, ...all) * (this.pad || 1.05), this.n || 3);
+    this.lo = r.lo; this.hi = r.hi;
+    let dp = 0; while (dp < 3 && Math.abs(r.step * 10 ** dp - Math.round(r.step * 10 ** dp)) > 1e-6) dp++;
+    let h = '';
+    for (let t = r.lo; t <= r.hi + r.step / 2; t += r.step) { const y = this.Y(t); h += `<line class="${Math.abs(t) < r.step / 9 && r.lo < 0 ? 'zero' : 'gl'}" x1="${this.l}" x2="${this.W - 10}" y1="${y}" y2="${y}"/><text x="${this.l - 8}" y="${y + 4}" text-anchor="end">${num(t, dp)}</text>`; }
+    for (const t of [0, 4, 8, 12, 16]) h += `<text x="${this.X(t)}" y="${this.H - 4}" text-anchor="${t === 16 ? 'end' : 'middle'}" ${t === 16 ? 'dx="8"' : ''}>${t}${t === 16 ? ' m' : ''}</text>`;
+    const pts = a => Array.from(a, (y, i) => `${this.X(m.x[i]).toFixed(1)} ${this.Y(y).toFixed(1)}`);
+    if (this.stack) {
+      const base = pts(ys[0].map(() => 0)), P = [base, ...ys.map(pts)];
+      ['--high', '--press', '--speed', '--lost'].forEach((c, i) => {
+        if (i === 3 && !shown.rough) return;
+        h += `<path d="M${P[i + 1].join('L')}L${[...P[i]].reverse().join('L')}Z" fill="color-mix(in srgb,var(${c}) 36%,#000)"/>`;
+      });
+      ['--high', '--press', '--speed', '--lost'].forEach((c, i) => { if (i < 3 || shown.rough) h += `<path d="M${P[i + 1].join('L')}" fill="none" stroke="var(${c})" stroke-width="2"/>`; });
+    } else {
+      h += `<path d="M${pts(ys[0]).join('L')}L${this.X(L)} ${this.Y(0)}L${this.X(0)} ${this.Y(0)}Z" fill="${this.c}" opacity=".18"/>`;
+      if (this.limit && m.limit / 1000 > this.lo) { const y = this.Y(m.limit / 1000); h += `<line x1="${this.l}" x2="${this.W - 10}" y1="${y}" y2="${y}" stroke="var(--soft)" stroke-width="1.5" stroke-dasharray="6 4"/><text x="${this.l + 4}" y="${y - 5}">${tl('boils below', 'bolle sotto')} ${num(m.limit / 1000, 0)}</text>`; }
+      h += `<path d="M${pts(ys[0]).join('L')}" fill="none" stroke="${this.c}" stroke-width="2" stroke-linejoin="round"/>`;
+    }
+    this.svg.innerHTML = h + `<line class="pl" y1="10" y2="${this.H - 24}"/>` + ys.map(() => `<circle r="4.5" fill="var(--ink)" stroke="#000" stroke-width="2"/>`).join('');
+    this.ys = ys; this.line = this.svg.querySelector('.pl'); this.dots = this.svg.querySelectorAll('circle');
+  }
+  mark(x) {
+    if (!this.ys || !this.line) return;
+    const X = this.X(x); this.line.setAttribute('x1', X); this.line.setAttribute('x2', X);
+    this.dots.forEach((d, i) => { d.setAttribute('cx', X); d.setAttribute('cy', this.Y(at(this.ys[i], x))); });
+    if (this.out) this.out.innerHTML = `${num(at(this.ys[0], x), this.dp)} <small>${this.u}</small>`;
+  }
+}
+const charts = [
+  new Chart('cP', { get: m => [m.p.map(v => v / 1000)], c: 'var(--press)', u: 'kPa', dp: 1, limit: true, min: 10 }),
+  new Chart('cV', { get: m => [m.v], c: 'var(--speed)', u: 'm/s', dp: 2 }),
+  new Chart('cA', { get: m => [m.a], c: 'var(--plain)', u: 'm²', dp: 3 }),
+  new Chart('cQ', { get: m => [m.q], c: 'var(--plain)', u: 'm³/s', dp: 2, pad: 1.6 }),
+  new Chart('cE', { stack: true, n: 5, get: m => {
+    const g = m.rho * G, a = m.z, b = a.map((z, i) => z + m.p[i] / g), c = b.map((h, i) => h + m.v[i] ** 2 / 2 / G);
+    return [a, b, c, c.map((h, i) => h + m.loss[i] / g)];
+  } })
+];
+const sizeWatch = new ResizeObserver(() => { dirty = true; }); sizeWatch.observe($('four')); sizeWatch.observe($('cE'));
+
+function budget() {
+  const row = x => { const v = at(M.v, x), t = [at(M.p, x), M.rho * v * v / 2, M.rho * G * at(M.z, x), at(M.loss, x)]; return [...t, t[0] + t[1] + t[2] + t[3]]; };
+  row(0).forEach((v, i) => $('a' + i).textContent = num(v / 1000));
+  row(probe).forEach((v, i) => $('b' + i).textContent = num(v / 1000));
+  const r = $('probe'); r.value = probe; r.style.setProperty('--f', probe / L * 100 + '%');
+}
+
+/* ---------- grips: real buttons laid over the 3D view ---------- */
+const stage = $('stage'); let G3 = null, held = null;
+const pool = [];
+function grips() {
+  while (pool.length > S.st.length * 2) pool.pop().remove();
+  while (pool.length < S.st.length * 2) {
+    const b = document.createElement('button'), i = pool.length >> 1, kind = pool.length % 2 ? 'z' : 'd';
+    b.className = 'g ' + kind; b.setAttribute('role', 'slider'); b.innerHTML = '<span></span>';
+    b.onpointerdown = e => {
+      e.preventDefault(); b.focus({ preventScroll: true }); b.setPointerCapture(e.pointerId); b.classList.add('on');
+      const s = S.st[i]; held = { x: e.clientX, y: e.clientY, s: { ...s }, k: G3 ? G3.scale(s.x, s.z) : { x: 60, y: 60 }, slide: false }; park(s.x);
+    };
+    b.onpointermove = e => {
+      if (!held || !b.classList.contains('on')) return;
+      const dx = e.clientX - held.x, up = (held.y - e.clientY) / held.k.y;
+      if (kind === 'd') place(i, { d: held.s.d + 2 * up });
+      else { if (Math.abs(dx) > 14) held.slide = true; place(i, { z: held.s.z + up, x: held.slide ? held.s.x + dx / held.k.x : undefined }); }
+      park(S.st[i].x); sync();
+    };
+    b.onpointerup = b.onpointercancel = () => { if (!held) return; held = null; b.classList.remove('on'); commit(); };
+    b.onkeydown = e => {
+      const s = S.st[i], u = { ArrowUp: 1, ArrowDown: -1 }[e.key], h = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!u && !h) return; e.preventDefault();
+      if (kind === 'd') place(i, { d: s.d + (u || h) * .02 }); else place(i, u ? { z: s.z + u * .1 } : { x: s.x + h * .1 });
+      park(s.x); commit();
+    };
+    stage.append(b); pool.push(b);
+  }
+  S.st.forEach((s, i) => {
+    const a = pool[2 * i], b = pool[2 * i + 1], cm = Math.round(s.d * 100);
+    a.firstChild.textContent = cm + tl(' cm wide', ' cm di larghezza'); b.firstChild.textContent = num(s.z, 2) + tl(' m high', ' m di quota');
+    const set = (e, l, v, lo, hi, t) => { e.setAttribute('aria-label', `${l}${tl(' of section ', ', sezione ')}${i + 1}`); e.setAttribute('aria-valuenow', v); e.setAttribute('aria-valuemin', lo); e.setAttribute('aria-valuemax', hi); e.setAttribute('aria-valuetext', t); e.classList.toggle('r', s.x > L * .7); };
+    set(a, tl('Diameter', 'Diametro'), cm, DMIN * 100, DMAX * 100, cm + tl(' centimetres', ' centimetri')); set(b, tl('Height', 'Quota'), s.z, ZMIN, ZMAX, num(s.z, 2) + tl(' metres', ' metri'));
+  });
+}
+
+/* ---------- 3D ---------- */
+function scene3d() {
+  const T = THREE, ren = new T.WebGLRenderer({ antialias: true, alpha: true });
+  ren.setClearColor(0x000000, 0); stage.prepend(ren.domElement);
+  const cv = ren.domElement, scene = new T.Scene(), cam = new T.PerspectiveCamera(26, 2, .1, 200);
+  cv.setAttribute('aria-hidden', 'true');
+  scene.add(new T.AmbientLight(0xffffff, .55)); const sun = new T.DirectionalLight(0xffffff, .75); sun.position.set(2, 8, 9); scene.add(sun);
+
+  // Floor: one line per metre
+  const fl = []; for (let i = 0; i <= L; i++) fl.push(i, 0, -2, i, 0, 2); for (let k = -2; k <= 2; k++) fl.push(0, 0, k, L, 0, k);
+  const fg = new T.BufferGeometry(); fg.setAttribute('position', new T.Float32BufferAttribute(fl, 3));
+  fg.setAttribute('color', new T.Float32BufferAttribute(fl.flatMap((v, i) => i % 3 ? [] : (k => [k * .2, k * .24, k * .27])(1 - .75 * Math.abs(fl[i + 2]) / 2)), 3)); // fades towards the edges
+  scene.add(new T.LineSegments(fg, new T.LineBasicMaterial({ vertexColors: true })));
+
+  // Pipe wall: glass that is clear face-on, bright at the rim, and glows with pressure
+  const RS = 160, SG = 40, pg = new T.BufferGeometry(), cnt = (RS + 1) * (SG + 1);
+  const pos = new Float32Array(cnt * 3), nor = new Float32Array(cnt * 3), glow = new Float32Array(cnt), idx = [];
+  for (let i = 0; i < RS; i++) for (let j = 0; j < SG; j++) { const a = i * (SG + 1) + j, b = a + SG + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  pg.setIndex(idx); pg.setAttribute('position', new T.BufferAttribute(pos, 3)); pg.setAttribute('normal', new T.BufferAttribute(nor, 3)); pg.setAttribute('glow', new T.BufferAttribute(glow, 1));
+  const wall = new T.Mesh(pg, new T.ShaderMaterial({
+    transparent: true, depthWrite: false, side: T.DoubleSide,
+    vertexShader: 'attribute float glow;varying float g;varying vec3 n,e;void main(){vec4 m=modelViewMatrix*vec4(position,1.);g=glow;n=normalMatrix*normal;e=-m.xyz;gl_Position=projectionMatrix*m;}',
+    fragmentShader: 'varying float g;varying vec3 n,e;void main(){float f=pow(1.-abs(dot(normalize(n),normalize(e))),2.4);vec3 c=mix(vec3(.62,.72,.82),vec3(.95,.42,.15),g);gl_FragColor=vec4(c,.035+.15*g*g+f*.62);}'
+  })); wall.frustumCulled = false; wall.renderOrder = 2; scene.add(wall);
+
+  // Rings, supports and the probe disc
+  const cp = []; for (let i = 0; i <= 64; i++) cp.push(new T.Vector3(0, Math.cos(i * Math.PI / 32), Math.sin(i * Math.PI / 32)));
+  const circle = new T.BufferGeometry().setFromPoints(cp), ringM = new T.LineBasicMaterial({ color: 0x77818a }), postM = new T.MeshBasicMaterial({ color: 0x343b41 });
+  const postG = new T.CylinderGeometry(.025, .025, 1, 8), rings = [], posts = [];
+  for (let i = 0; i < 8; i++) { const r = new T.Line(circle, ringM), p = new T.Mesh(postG, postM); r.frustumCulled = false; scene.add(r, p); rings.push(r); posts.push(p); }
+  const pr = new T.Group(), disc = new T.Mesh(new T.CircleGeometry(1, 48), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .16, side: T.DoubleSide, depthWrite: false }));
+  disc.rotation.y = Math.PI / 2; pr.add(new T.Line(circle, new T.LineBasicMaterial({ color: 0xffffff })), disc); disc.renderOrder = 1; scene.add(pr);
+
+  // Water: arrows whose length and brightness show the local speed
+  const NP = 520, ag = new T.LatheGeometry([[0, -.5], [.32, -.5], [.32, .08], [1, .08], [0, .5]].map(a => new T.Vector2(...a)), 8);
+  const arrows = new T.InstancedMesh(ag, new T.MeshPhongMaterial({ shininess: 90, specular: 0x6f8296 }), NP); arrows.frustumCulled = false; scene.add(arrows);
+  const px = new Float32Array(NP), ps = new Float32Array(NP), pa = new Float32Array(NP);
+  const frac = v => v - Math.floor(v);
+  function seed() { // evenly filled by volume
+    let j; const V = M.vol[N];
+    for (let i = 0; i < NP; i++) {
+      const t = frac((i + .5) * .618034) * V; j = 0; while (j < N - 1 && M.vol[j + 1] < t) j++;
+      px[i] = M.x[j] + (t - M.vol[j]) / (M.vol[j + 1] - M.vol[j]) * L / N;
+      ps[i] = Math.sqrt(frac(i * .7548777)) * .9; pa[i] = frac(i * .5698403) * Math.PI * 2;
+    }
+  }
+  const o3 = new T.Object3D(), up = new T.Vector3(0, 1, 0), dir = new T.Vector3(), col = new T.Color();
+  const c0 = new T.Color('#123c6b'), c1 = new T.Color('#338ced'), c2 = new T.Color('#e6f3ff'), cw = new T.Color('#fbb315');
+  function flow(dt) {
+    for (let i = 0; i < NP; i++) {
+      let x = px[i]; const s = ps[i], v = at(M.v, x);
+      let k = 1; if (shown.rough) k = at(M.re, x) < 2300 ? 2 * (1 - s * s) : 1.2245 * (1 - s) ** (1 / 7);
+      x += v * k * dt * at(M.tx, x); if (x > L) x %= L; px[i] = x;
+      const tx = at(M.tx, x), ty = at(M.ty, x), r = at(M.d, x) / 2 * s, c = Math.cos(pa[i]) * r, w = Math.sin(pa[i]) * r, g = at(M.dr, x) * s;
+      dir.set(tx - ty * Math.cos(pa[i]) * g, ty + tx * Math.cos(pa[i]) * g, Math.sin(pa[i]) * g).normalize();
+      const vel = v * k, end = clamp(Math.min(x, L - x) / .35, .001, 1);
+      o3.position.set(x - ty * c, at(M.z, x) + tx * c, w); o3.quaternion.setFromUnitVectors(up, dir);
+      const wd = .042 * end; o3.scale.set(wd, clamp(.12 + .13 * vel, .14, 1.5) * end, wd); o3.updateMatrix(); arrows.setMatrixAt(i, o3.matrix);
+      const t = clamp(vel / M.vtop, 0, 1);
+      if (at(M.p, x) < M.limit) col.copy(cw); else if (t < .55) col.lerpColors(c0, c1, t / .55); else col.lerpColors(c1, c2, (t - .55) / .45);
+      arrows.setColorAt(i, col);
+    }
+    arrows.instanceMatrix.needsUpdate = true; arrows.instanceColor.needsUpdate = true;
+  }
+  const orient = (o, x, k = 1) => { const r = at(M.d, x) / 2 * k; o.position.set(x, at(M.z, x), 0); o.rotation.z = Math.atan2(at(M.ty, x), at(M.tx, x)); o.scale.set(1, r, r); };
+  function shape() {
+    const lo = Math.min(...M.p), span = Math.max(...M.p) - lo;
+    let q = 0;
+    for (let i = 0; i <= RS; i++) {
+      const x = i / RS * L, tx = at(M.tx, x), ty = at(M.ty, x), R = at(M.d, x) / 2, z = at(M.z, x), sl = at(M.dr, x);
+      const h = .15, x0 = Math.max(0, x - h), x1 = Math.min(L, x + h);
+      const bend = (Math.atan2(at(M.ty, x1), at(M.tx, x1)) - Math.atan2(at(M.ty, x0), at(M.tx, x0))) * tx / (x1 - x0);
+      const g = span < 500 ? .5 : (at(M.p, x) - lo) / Math.max(span, 4000);
+      for (let j = 0; j <= SG; j++, q++) {
+        const a = j / SG * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+        let c = R * ca; if (c * bend > .95) c = .95 / bend; // inner side of a tight bend: never fold the wall over itself
+        pos[q * 3] = x - ty * c; pos[q * 3 + 1] = z + tx * c; pos[q * 3 + 2] = R * sa;
+        nor[q * 3] = -ty * ca - tx * sl; nor[q * 3 + 1] = tx * ca - ty * sl; nor[q * 3 + 2] = sa; glow[q] = g;
+      }
+    }
+    for (const k of ['position', 'normal', 'glow']) pg.attributes[k].needsUpdate = true;
+    rings.forEach((r, i) => {
+      const s = shown.st[i], p = posts[i]; r.visible = p.visible = !!s; if (!s) return;
+      orient(r, s.x, 1.012); const foot = Math.max(.02, at(M.z, s.x) - at(M.d, s.x) / 2 / at(M.tx, s.x)); p.scale.y = foot; p.position.set(s.x, foot / 2, 0);
+    });
+  }
+
+  // Camera
+  let yaw = -.3, pitch = .13, W = 0, H = 0; const v3 = new T.Vector3(), mid = new T.Vector3(L / 2, 3.05, 0);
+  function aim() {
+    W = stage.clientWidth; H = stage.clientHeight; if (!W) return;
+    ren.setPixelRatio(Math.min(devicePixelRatio, 2)); ren.setSize(W, H, false); arrows.count = W < 600 ? 240 : W < 900 ? 380 : NP; cam.aspect = W / H;
+    // Back away until both ends fit at any width, then centre what is seen
+    const wide = 2 - 4 * 30 / W, tall = 2 - 2 * 52 / H;
+    for (let far = 14; far < 150; far *= 1.02) {
+      cam.position.set(mid.x + far * Math.sin(yaw) * Math.cos(pitch), mid.y + far * Math.sin(pitch), far * Math.cos(yaw) * Math.cos(pitch));
+      cam.lookAt(mid); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+      const xs = [], ys = [];
+      for (const x of [0, L]) for (const y of [.1, 5.6]) { v3.set(x, y, 0).project(cam); xs.push(v3.x); ys.push(v3.y); }
+      const a = Math.min(...xs), b = Math.max(...xs), c = Math.min(...ys), d = Math.max(...ys);
+      if (b - a > wide || d - c > tall) continue;
+      const e = cam.projectionMatrix.elements; e[8] += (a + b) / 2; e[9] += (c + d) / 2 + 36 / H;
+      cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); break;
+    }
+  }
+  const proj = (x, y) => { v3.set(x, y, 0).project(cam); return { x: (v3.x + 1) / 2 * W, y: (1 - v3.y) / 2 * H }; };
+  const ray = new T.Raycaster(), plane = new T.Plane(new T.Vector3(0, 0, 1), 0), hit = new T.Vector3();
+  function pick(e) { const r = cv.getBoundingClientRect(); ray.setFromCamera({ x: (e.clientX - r.left) / r.width * 2 - 1, y: 1 - (e.clientY - r.top) / r.height * 2 }, cam); if (ray.ray.intersectPlane(plane, hit)) park(hit.x); }
+  let turn = null;
+  cv.onpointerdown = e => { turn = { x: e.clientX, y: e.clientY, yaw, pitch, moved: false }; cv.setPointerCapture(e.pointerId); };
+  cv.onpointermove = e => {
+    if (!turn) { if (e.pointerType === 'mouse') pick(e); return; }
+    const dx = e.clientX - turn.x, dy = e.clientY - turn.y; if (Math.hypot(dx, dy) > 5) turn.moved = true;
+    if (turn.moved) { yaw = clamp(turn.yaw - dx * .005, -1, 1); pitch = clamp(turn.pitch + dy * .004, 0, .8); aim(); place3(); }
+  };
+  cv.onpointerup = e => { if (turn && !turn.moved) pick(e); turn = null; }; cv.onpointercancel = () => turn = null;
+  $('home').onclick = () => { yaw = -.3; pitch = .13; aim(); place3(); };
+  function place3() {
+    shown.st.forEach((s, i) => {
+      if (!pool[2 * i + 1]) return;
+      const r = at(M.d, s.x) / 2 / at(M.tx, s.x), z = at(M.z, s.x), a = proj(s.x, z + r), b = proj(s.x, z - r);
+      pool[2 * i].style.transform = `translate(${a.x}px,${a.y - 13}px)`; pool[2 * i + 1].style.transform = `translate(${b.x}px,${b.y + 17}px)`;
+    });
+  }
+  const flag = $('flag'), ft = flag.querySelector('b'), fl2 = flag.querySelector('u');
+  function mark() {
+    orient(pr, probe, 1.02);
+    const p = proj(probe, at(M.z, probe) + at(M.d, probe) / 2 / at(M.tx, probe));
+    ft.textContent = `${num(at(M.v, probe), 1)} m/s  ·  ${num(at(M.p, probe) / 1000)} kPa`;
+    const w = ft.offsetWidth; flag.style.transform = `translateX(${p.x}px)`; ft.style.left = clamp(-w / 2, 8 - p.x, W - 8 - w - p.x) + 'px';
+    fl2.style.height = Math.max(0, p.y - 40) + 'px';
+  }
+  const stageWatch = new ResizeObserver(() => { aim(); dirty = true; }); stageWatch.observe(stage);
+  let seen = true; const viewWatch = new IntersectionObserver(e => seen = e.at(-1).isIntersecting); viewWatch.observe(stage);
+  return {
+    seed, shape() { shape(); place3(); }, scale: (x, z) => { const a = proj(x, z), b = proj(x, z + 1), c = proj(x + 1, z); return { x: Math.max(8, c.x - a.x), y: Math.max(8, a.y - b.y) }; },
+    frame(dt) { if (!seen || !W) return; flow(dt); mark(); ren.render(scene, cam); }, aim
+  };
+}
+
+/* ---------- questions; every number below comes from the model ---------- */
+const run = (o, a, b) => { const m = solve(make(o)), g = x => ({ v: num(at(m.v, x), 2) + ' m/s', p: num(at(m.p, x) / 1000) + ' kPa' }); return [g(a), g(b)]; };
+const V = PRE[1][1], W6 = PRE[3][1], UP = { q: .8, p: 50, st: st([0, .8, 1.3], [5, .8, 1.3], [11, .8, 4.3], [16, .8, 4.3]) }, FR = { ...PRE[5][1], q: 2, rough: 3 }, CV = { ...V, q: 3, p: 5 };
+const QUIZ = [
+  [tl('The pipe narrows to half its diameter. What happens to the speed there?', 'Il tubo si restringe a metà del diametro. Che cosa succede lì alla velocità?'), [tl('It doubles', 'Raddoppia'), tl('It becomes 4 times faster', 'Diventa 4 volte maggiore'), tl('It stays the same', 'Resta uguale')], 1, V, 8, r => tl(`Half the diameter is a quarter of the area, and the same flow has to get through. Speed goes from <b>${r[0].v}</b> to <b>${r[1].v}</b>.`, `Metà diametro significa un quarto dell’area, e deve passare la stessa portata. La velocità passa da <b>${r[0].v}</b> a <b>${r[1].v}</b>.`)],
+  [tl('In that narrow throat, how does the pressure compare with the wide part?', 'In quella strozzatura, com’è la pressione rispetto alla parte larga?'), [tl('Higher', 'Maggiore'), tl('Lower', 'Minore'), tl('The same', 'Uguale')], 1, V, 8, r => tl(`The water had to be pushed to speed up, so pressure was spent on motion. It drops from <b>${r[0].p}</b> to <b>${r[1].p}</b>.`, `Per accelerare l’acqua è servita una spinta, quindi la pressione è stata spesa in moto. Scende da <b>${r[0].p}</b> a <b>${r[1].p}</b>.`)],
+  [tl('The pipe opens out again into a wider section. What does the pressure do?', 'Il tubo si allarga di nuovo. Che cosa fa la pressione?'), [tl('It rises', 'Sale'), tl('It falls', 'Scende'), tl('It stays low', 'Resta bassa')], 0, W6, 14, r => tl(`The water slows down and gives its motion back as pressure, from <b>${r[0].p}</b> up to <b>${r[1].p}</b>.`, `L’acqua rallenta e restituisce il suo moto come pressione, da <b>${r[0].p}</b> a <b>${r[1].p}</b>.`)],
+  [tl('A pipe of constant width climbs 3 m. What changes on the way up?', 'Un tubo di larghezza costante sale di 3 m. Che cosa cambia salendo?'), [tl('Speed drops', 'La velocità cala'), tl('Pressure drops', 'La pressione cala'), tl('Flow rate drops', 'La portata cala')], 1, UP, 14, r => tl(`The width fixes the speed at <b>${r[1].v}</b>, so pressure pays for the climb. It goes from <b>${r[0].p}</b> to <b>${r[1].p}</b>.`, `La larghezza fissa la velocità a <b>${r[1].v}</b>, quindi è la pressione a pagare la salita. Passa da <b>${r[0].p}</b> a <b>${r[1].p}</b>.`)],
+  [tl('A level, straight pipe has rough walls. What does friction use up?', 'Un tubo dritto e orizzontale ha pareti ruvide. Che cosa consuma l’attrito?'), [tl('Speed', 'Velocità'), tl('Pressure', 'Pressione'), tl('Flow rate', 'Portata')], 1, FR, 16, r => tl(`The same water passes every point, so it cannot slow down. Pressure falls steadily instead, from <b>${r[0].p}</b> to <b>${r[1].p}</b>.`, `La stessa acqua passa in ogni punto, quindi non può rallentare. A calare in modo regolare è la pressione, da <b>${r[0].p}</b> a <b>${r[1].p}</b>.`)],
+  [tl('Push much more water through the throat. What finally limits you?', 'Fai passare molta più acqua nella strozzatura. Che cosa ti ferma alla fine?'), [tl('The water boils', 'L’acqua bolle'), tl('The speed stops rising', 'La velocità smette di crescere'), tl('Nothing', 'Niente')], 0, CV, 8, r => tl(`At <b>${r[1].v}</b> the formula asks for <b>${r[1].p}</b>, below water’s vapour pressure. Cold water boils into bubbles, which is called cavitation.`, `A <b>${r[1].v}</b> la formula richiede <b>${r[1].p}</b>, meno della pressione di vapore dell’acqua. L’acqua fredda bolle e forma bolle: è la cavitazione.`)]
+];
+$('quiz').innerHTML = QUIZ.map((q, i) => `<div class="q"><h3>${q[0]}</h3><div class="o">${q[1].map((o, j) => `<button data-q="${i}" data-j="${j}">${o}</button>`).join('')}</div><p class="a" aria-live="polite" hidden></p><button data-show="${i}" hidden>${tl('Show it on the pipe', 'Mostralo sul tubo')}</button></div>`).join('');
+$('quiz').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.show) { const q = QUIZ[b.dataset.show]; load(q[3], q[4]); stage.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'center' }); return; }
+  const q = QUIZ[b.dataset.q], box = b.closest('.q'), j = +b.dataset.j, a = box.querySelector('.a');
+  box.querySelectorAll('.o button').forEach((k, n) => { k.disabled = false; k.className = n === q[2] ? 'yes' : n === j ? 'no' : ''; });
+  a.innerHTML = (j === q[2] ? tl('Yes. ', 'Sì. ') : tl('Not quite. ', 'Non proprio. ')) + q[5](run(q[3], 0, q[4])); a.hidden = false; box.lastChild.hidden = false;
+};
+
+/* ---------- loop ---------- */
+function ease(dt) { // glide the picture towards the edited state
+  if (!shown || shown.st.length !== S.st.length || shown.fluid !== S.fluid || shown.rough !== S.rough) { shown = JSON.parse(JSON.stringify(S)); return true; }
+  const k = calm ? 1 : 1 - Math.exp(-dt * 16); let far = false;
+  const go = (o, t, key, eps) => { const d = t[key] - o[key]; if (!d) return; far = true; o[key] = Math.abs(d) < eps ? t[key] : o[key] + d * k; };
+  go(shown, S, 'q', .002); go(shown, S, 'p', .1);
+  shown.st.forEach((s, i) => { for (const key of ['x', 'd', 'z']) go(s, S.st[i], key, .002); });
+  return far;
+}
+let last = 0, seeded = false;
+function tick(t) {
+  const dt = Math.min(.05, (t - last) / 1000 || 0); last = t;
+  if (ease(dt) || dirty) {
+    dirty = false; M = solve(shown);
+    if (G3) { if (!seeded) { G3.seed(); seeded = true; } G3.shape(); }
+    charts.forEach(c => c.draw(M));
+  }
+  const step = playing ? dt * rate : 0;
+  if (follow && step) probe = (probe + at(M.v, probe) * at(M.tx, probe) * step) % L;
+  charts.forEach(c => c.mark(probe)); budget();
+  if (G3) G3.frame(step);
+  requestAnimationFrame(tick);
+}
+function start(d) {
+  let mem; try { mem = JSON.parse(localStorage.getItem('bernoulli-pipe')); } catch {}
+  S = valid(d?.S) ? d.S : valid(mem) ? mem : make(PRE[0][1]);
+  saved = JSON.stringify(S); M = solve(S); shown = JSON.parse(saved);
+  setPlay(playing); showFollow(); sync();
+  try { G3 = scene3d(); G3.aim(); } catch (e) { console.error(e); $('note').textContent = tl('The 3D view needs WebGL and the Three.js library, and one of them did not load. The charts and the sections table still work.', 'La vista 3D richiede WebGL e la libreria Three.js, e una delle due non si è caricata. I grafici e la tabella delle sezioni funzionano comunque.'); $('flag').hidden = true; pool.forEach(b => b.hidden = true); }
+  requestAnimationFrame(tick);
+}
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({ S }));
+if (hot?.ready) hot.ready(start); else start(hot?.data);
+}
+</script>
+</body>
+</html>
